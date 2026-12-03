@@ -53,13 +53,16 @@ def templates(kb):
     """Copy the IT templates into a KB without overwriting an existing one."""
     source = Path(__file__).resolve().parent / "templates"
     kb = Path(kb)
-    for item in (source / "_copy", source / "Operatori" / "_copy"):
+    for item in (source / "_copy", source / "Operatori" / "_copy", source / "SETUP", source / "AGENTS.md"):
         target = kb / item.relative_to(source)
         if target.exists():
             print(f"già presente: {target}")
             continue
         target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copytree(item, target)
+        if item.is_dir():
+            shutil.copytree(item, target)
+        else:
+            shutil.copy2(item, target)
         print(f"creato: {target}")
 
 

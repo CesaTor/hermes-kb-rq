@@ -46,7 +46,7 @@ In Hermes Desktop: Impostazioni → Plugin → Hermes KB.
 
 ## Partire da un nuovo reparto
 
-`templates/_copy/` è il modello di reparto, `templates/Operatori/_copy/` quello della cartella di un operatore, `templates/esempio-sviluppo/` il reparto iniziale già pronto.
+`templates/_copy/` è il modello di reparto, `templates/Operatori/_copy/` quello della cartella di un operatore, `templates/esempio-sviluppo/` il reparto iniziale già pronto, `templates/SETUP/AGENTS.md` le istruzioni che Hermes legge per installarsi e collegare la KB.
 
 ```sh
 python3 demo.py templates                # copia _copy e Operatori/_copy nella KB
