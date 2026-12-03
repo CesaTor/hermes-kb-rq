@@ -6,8 +6,8 @@ Scope: plugin nativo, ciclo revisioni e release, demo Nextcloud con viste distin
 
 - [x] G1: test riproducibili di catalogo, installazione, proposte e riallineamento
   CHECK: python3 -m unittest discover -s tests -v
-  EXPECT: OK
-  EVIDENCE: 7 tests OK, 2026-12-03, macOS 15, Python 3.13; include durata/revisioni fuori ordine, release incompleta e contratto backend Desktop
+  EXPECT: /^OK$/m
+  EVIDENCE: 7 tests passed, 2026-12-03, macOS 15, Python 3.13; include durata/revisioni fuori ordine, release incompleta e contratto backend Desktop
 
 - [x] G2: Hermes ufficiale carica il plugin e completa un ciclo nativo in un home temporaneo
   CHECK: python3 tests/native.py
