@@ -147,6 +147,7 @@ di lavoro in `10-Reparti`; crea le cartelle mancanti; si ferma se la destinazion
 | Cartella senza marcatori | solo segnalata, mai mossa |
 | File non ancora scaricati dal cloud | «non disponibile», classificazione rimandata |
 | Nomi diversi solo per maiuscole | conflitto segnalato (i filesystem possono essere case-insensitive) |
+| Cartelle create fuori dal client cloud | il client può dire «sincronizzato» con la cartella vuota: va resa **disponibile offline** prima di concludere qualcosa |
 
 ## Criteri di accettazione
 
