@@ -234,16 +234,12 @@ def run(*args, selected=None):
     return p.stdout
 
 
-def check_profile(bot, st, pending=None, native=None):
+def check_profile(bot, st):
+    """Refuse to touch a profile we did not install; our own unfinished install may continue."""
     home = profile(bot)
-    if not home.exists():
+    if not home.exists() or st or (store(bot) / "install.json").is_file():
         return
-    pending = pending or store(bot) / "install.json"
-    native = native or store(bot) / "distribution"
-    marker = home / "distribution.yaml"
-    installed = yaml_at(marker) if (st or pending.is_file()) and marker.is_file() else {}
-    if installed.get("source") != str(native):
-        raise fs.KBError("Esiste un profilo omonimo non gestito; non è stato toccato.")
+    raise fs.KBError("Esiste un profilo omonimo non gestito; non è stato toccato.")
 
 
 def provision(bot, source, contents):
@@ -257,7 +253,7 @@ def provision(bot, source, contents):
     native = dest / "distribution"
     if st and not home.is_dir():
         return "profilo rimosso; conservato lo storico"
-    check_profile(bot, st, pending, native)
+    check_profile(bot, st)
     if ver == st.get("version"):
         if contents != st["files"]:
             raise fs.KBError("Stessa versione con contenuti diversi: serve una nuova release.")
