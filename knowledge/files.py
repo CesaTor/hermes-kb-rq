@@ -1,0 +1,155 @@
+"""Small filesystem primitives for synchronized, untrusted directory trees."""
+
+import hashlib
+import json
+import os
+import re
+import shutil
+import stat
+import tempfile
+from contextlib import contextmanager
+from pathlib import Path
+
+
+class KBError(ValueError):
+    pass
+
+
+def slug(value):
+    if not isinstance(value, str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,62}", value) or value in {"default", "con", "prn", "aux", "nul"} or re.fullmatch(r"(?:com|lpt)[1-9]", value):
+        raise KBError(f"Identificativo non valido: {value!r}.")
+    return value
+
+
+def version(value):
+    if not isinstance(value, str) or not re.fullmatch(r"(?:0|[1-9][0-9]{0,8})(?:\.(?:0|[1-9][0-9]{0,8})){2}", value):
+        raise KBError(f"Versione non valida: {value!r}.")
+    return tuple(map(int, value.split(".")))
+
+
+def child(root, *parts):
+    p = Path(root)
+    if linked(p):
+        raise KBError(f"Collegamento non ammesso: {p}.")
+    for part in parts:
+        if not part or part in {".", ".."} or re.search(r'[<>:"/\\|?*\x00-\x1f]', part) or part.endswith((".", " ")):
+            raise KBError(f"Componente di percorso non valido: {part!r}.")
+        p = p / part
+        if linked(p):
+            raise KBError(f"Collegamento non ammesso: {p}.")
+    return p
+
+
+def linked(path):
+    return path.is_symlink() or getattr(path, "is_junction", lambda: False)()
+
+
+def read(path):
+    value = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(value, dict):
+        raise KBError(f"Documento non valido: {path.name}.")
+    return value
+
+
+def save(path, value):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=".kb-", dir=path.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fp:
+            json.dump(value, fp, ensure_ascii=False, indent=2, sort_keys=True)
+            fp.write("\n")
+        os.replace(tmp, path)
+    finally:
+        Path(tmp).unlink(missing_ok=True)
+
+
+def directories(path):
+    if not path.is_dir():
+        return []
+    return sorted(child(path, p.name) for p in path.iterdir()
+                  if not p.name.startswith(".") and (p.is_dir() or p.is_symlink()))
+
+
+def inventory(root, omit=()):
+    if not root.is_dir() or linked(root):
+        raise KBError(f"Cartella non disponibile: {root}.")
+    files = {}
+    def walk(directory):
+        names = set()
+        for p in sorted(directory.iterdir()):
+            if p.name == ".DS_Store" or (directory == root and p.name in omit):
+                continue
+            child(directory, p.name)
+            folded = p.name.casefold()
+            if folded in names:
+                raise KBError(f"Nomi incompatibili tra filesystem: {p}.")
+            names.add(folded)
+            info = p.stat(follow_symlinks=False)
+            if getattr(info, "st_flags", 0) & 0x40000000 or getattr(info, "st_file_attributes", 0) & 0x1000:
+                raise KBError(f"Scaricare offline: {p}.")
+            if stat.S_ISDIR(info.st_mode):
+                walk(p)
+            elif stat.S_ISREG(info.st_mode):
+                with p.open("rb") as fp:
+                    files[p.relative_to(root).as_posix()] = hashlib.file_digest(fp, "sha256").hexdigest()
+            else:
+                raise KBError(f"File non regolare: {p}.")
+    walk(root)
+    return files
+
+
+def verified(root, manifest):
+    data = read(child(root, manifest))
+    files = inventory(root, (manifest,))
+    if not files or data.get("files") != files:
+        raise KBError(f"Copia incompleta o modificata: {root}.")
+    return data
+
+
+def copy_files(source, dest, files):
+    for name in files:
+        parts = name.split("/")
+        target = child(dest, *parts)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(child(source, *parts), target)
+
+
+@contextmanager
+def staging(dest):
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".kb-", dir=dest.parent) as tmp:
+        stage = Path(tmp) / "payload"
+        stage.mkdir()
+        yield stage
+        if dest.exists() or dest.is_symlink():
+            raise KBError(f"Destinazione già presente: {dest}.")
+        stage.rename(dest)
+
+
+def acquire(path):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd = path.open("a+b")
+    try:
+        if os.name == "nt":
+            import msvcrt
+            if path.stat().st_size == 0:
+                fd.write(b"\0")
+                fd.flush()
+            fd.seek(0)
+            msvcrt.locking(fd.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        fd.close()
+        return None
+    return fd
+
+
+@contextmanager
+def lock(path):
+    fd = acquire(path)
+    if fd is None:
+        raise KBError("Operazione già in corso. Riprova tra poco.")
+    with fd:
+        yield

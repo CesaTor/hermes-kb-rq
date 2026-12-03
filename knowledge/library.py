@@ -1,0 +1,344 @@
+"""Discover releases from actual shares; let Hermes install and update profiles."""
+
+import json
+import os
+import subprocess
+from pathlib import Path
+from tempfile import NamedTemporaryFile
+
+from ruamel.yaml import YAML
+from ruamel.yaml.error import YAMLError
+
+from . import files as fs
+
+ID = "hermes-kb"
+FAILURES = (OSError, ValueError, UnicodeError)
+
+
+def yaml_at(path):
+    try:
+        data = YAML(typ="safe").load(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, YAMLError) as exc:
+        raise fs.KBError(f"YAML non valido o non disponibile: {path}.") from exc
+    if not isinstance(data, dict):
+        raise fs.KBError(f"YAML non valido: {path}.")
+    return data
+
+
+def root():
+    from hermes_constants import get_default_hermes_root, get_hermes_home
+    return get_default_hermes_root(home=get_hermes_home())
+
+
+def data_dir():
+    return root() / "plugin-data" / ID
+
+
+def connection():
+    path = data_dir() / "connection.json"
+    return fs.read(path) if path.exists() else {}
+
+
+def roots(paths):
+    if not isinstance(paths, list) or not paths or any(not isinstance(p, str) or not p.strip() for p in paths):
+        raise fs.KBError("Indica almeno una condivisione di reparto.")
+    return list(dict.fromkeys(str(Path(p).expanduser().resolve(strict=True)) for p in paths))
+
+
+def departments(paths):
+    result = {}
+    for path in map(Path, paths):
+        if not path.is_dir():
+            raise fs.KBError(f"Condivisione non disponibile: {path}.")
+        candidates = [path] if fs.child(path, "_azienda_").is_dir() else fs.directories(path)
+        for folder in candidates:
+            area = fs.child(folder, "_azienda_")
+            marker = fs.child(area, "reparto.yaml")
+            if not marker.is_file():
+                continue
+            ident = fs.slug(yaml_at(marker).get("reparto_id"))
+            if ident in result and result[ident] != area:
+                raise fs.KBError(f"Due condivisioni dichiarano lo stesso reparto: {ident}.")
+            result[ident] = area
+    return result
+
+
+def bot_folders(cfg):
+    result = {}
+    for area in departments(cfg.get("roots", [])).values():
+        for folder in fs.directories(fs.child(area, "bots")):
+            ident = fs.slug(folder.name)
+            if ident in result:
+                raise fs.KBError(f"Due fonti dichiarano lo stesso bot: {ident}.")
+            result[ident] = folder
+    return result
+
+
+def connect(paths, personal="", archive="", operators=""):
+    cfg = {"roots": roots(paths)}
+    if not departments(cfg["roots"]):
+        raise fs.KBError("Nessun reparto trovato: scegli le cartelle con _azienda_/reparto.yaml.")
+    if bool(personal) == bool(operators):
+        raise fs.KBError("Indica la cartella personale oppure il contenitore Operatori per l’IT.")
+    for key, raw in (("personal", personal), ("archive", archive), ("operators", operators)):
+        if not raw:
+            continue
+        p = Path(raw).expanduser().resolve(strict=True)
+        if not p.is_dir():
+            raise fs.KBError(f"Cartella non valida: {raw}.")
+        cfg[key] = str(p)
+    if personal:
+        cfg["operator"] = operator_id(Path(cfg["personal"]))
+        if archive and operator_id(Path(cfg["archive"])) != cfg["operator"]:
+            raise fs.KBError("Deposito e archivio appartengono a operatori diversi.")
+    if archive and not personal:
+        raise fs.KBError("L’archivio separato è un’impostazione operatore.")
+    if operators and any(Path(p).is_relative_to(Path(cfg["operators"])) for p in cfg["roots"]):
+        raise fs.KBError("Il contenitore Operatori non è una condivisione di reparto.")
+    bot_folders(cfg)
+    previous = connection()
+    if previous and tuple(previous.get(k) for k in ("operator", "operators")) != tuple(cfg.get(k) for k in ("operator", "operators")) and any(data_dir().glob("bots/*/profile.json")):
+        raise fs.KBError("Usa un’installazione Hermes separata per cambiare utenza: ci sono bot già associati.")
+    with fs.lock(data_dir() / "check.lock"):
+        fs.save(data_dir() / "connection.json", cfg)
+        (data_dir() / "last.json").unlink(missing_ok=True)
+    return state()
+
+
+def operator_id(folder):
+    return fs.slug(yaml_at(fs.child(folder, "operatore.yaml")).get("operatore_id"))
+
+
+def skill_info(folder):
+    path = fs.child(folder, "SKILL.md")
+    content = path.read_text(encoding="utf-8")
+    lines = content.splitlines()
+    if not lines or lines[0].strip() != "---" or len(lines) > 500:
+        raise fs.KBError(f"SKILL.md non valido (frontmatter, massimo 500 righe): {folder.name}.")
+    try:
+        end = lines.index("---", 1)
+        meta = YAML(typ="safe").load("\n".join(lines[1:end]))
+    except (ValueError, YAMLError) as exc:
+        raise fs.KBError(f"Frontmatter non valido: {folder.name}.") from exc
+    name = meta.get("name") if isinstance(meta, dict) else None
+    if fs.slug(name) != folder.name or "--" in name or name.endswith("-"):
+        raise fs.KBError(f"Nome della skill non valido: {folder.name}.")
+    description = meta.get("description")
+    if not isinstance(description, str) or not description.strip() or len(description) > 1024:
+        raise fs.KBError(f"Descrizione non valida: {folder.name}.")
+    return meta
+
+
+def skill_files(folder):
+    skill_info(folder)
+    paths = fs.inventory(folder)
+    for name in paths:
+        pieces = name.split("/")
+        if any(part.startswith(".") for part in pieces) or (name != "SKILL.md" and
+                (len(pieces) < 2 or pieces[0] not in {"scripts", "references", "assets"})):
+            raise fs.KBError(f"File fuori dal formato Agent Skills: {name}.")
+    return paths
+
+
+def release(root, bot, ver):
+    fs.version(ver)
+    manifest = yaml_at(fs.child(root, "distribution.yaml"))
+    if manifest.get("name") != bot or str(manifest.get("version")) != ver:
+        raise fs.KBError(f"Identità o versione incoerente: {root}.")
+    if set(manifest) - {"name", "version", "description", "author", "requires_hermes"}:
+        raise fs.KBError(f"Manifest della distribuzione non supportato: {root}.")
+    contents = fs.verified(root, "release.json")["files"]
+    for name in contents:
+        parts = name.split("/")
+        if name not in {"distribution.yaml", "SOUL.md"} and (len(parts) < 3 or parts[0] != "skills"):
+            raise fs.KBError(f"File non ammesso nel pacchetto: {name}.")
+    for skill in fs.directories(fs.child(root, "skills")):
+        skill_files(skill)
+    if "SOUL.md" not in contents:
+        raise fs.KBError(f"Identità del bot mancante: {root}.")
+    return contents
+
+
+def latest(folder):
+    candidates = []
+    for p in fs.directories(fs.child(folder, "releases")):
+        try:
+            candidates.append((fs.version(p.name), p))
+        except fs.KBError as exc:
+            raise fs.KBError(f"Release o conflitto cloud non riconosciuto: {p.name}.") from exc
+    issues = []
+    for _, p in sorted(candidates, reverse=True):
+        try:
+            return p, release(p, folder.name, p.name), issues
+        except FAILURES as exc:
+            issues.append(str(exc))
+    return None, {}, issues or ["Nessuna release pubblicata."]
+
+
+def store(bot):
+    return data_dir() / "bots" / fs.slug(bot)
+
+
+def official(bot, state):
+    return store(bot) / "cache" / state["version"] / "skills"
+
+
+def managed(bot):
+    path = store(bot) / "profile.json"
+    return fs.read(path) if path.is_file() else {}
+
+
+def profile(bot):
+    return root() / "profiles" / fs.slug(bot)
+
+
+def run(*args, selected=None):
+    from hermes_cli.chat_launch import hermes_command
+    env = {**os.environ, "HERMES_HOME": str(root())}
+    env.pop("HERMES_PROFILE", None)
+    env.pop("HERMES_CONFIG_PATH", None)
+    argv = ["-p", selected, *args] if selected else list(args)
+    try:
+        p = subprocess.run(hermes_command(argv), env=env, text=True, capture_output=True, timeout=160,
+                           stdin=subprocess.DEVNULL)
+    except subprocess.TimeoutExpired as exc:
+        raise fs.KBError(f"Hermes non ha terminato: {' '.join(argv[:4])}.") from exc
+    if p.returncode:
+        raise fs.KBError(f"Hermes: {(p.stderr.strip() or p.stdout.strip())[-1200:]}")
+    return p.stdout
+
+
+def check_profile(bot, st, pending=None, native=None):
+    home = profile(bot)
+    if not home.exists():
+        return
+    pending = pending or store(bot) / "install.json"
+    native = native or store(bot) / "distribution"
+    marker = home / "distribution.yaml"
+    installed = yaml_at(marker) if (st or pending.is_file()) and marker.is_file() else {}
+    if installed.get("source") != str(native):
+        raise fs.KBError("Esiste un profilo omonimo non gestito; non è stato toccato.")
+
+
+def provision(bot, source, contents):
+    dest = store(bot)
+    st = managed(bot)
+    ver = source.name
+    home = profile(bot)
+    if st.get("version") and fs.version(ver) < fs.version(st["version"]):
+        raise fs.KBError("Sorgente più vecchia della versione locale; bot non modificato.")
+    pending = dest / "install.json"
+    native = dest / "distribution"
+    if st and not home.is_dir():
+        return "profilo rimosso; conservato lo storico"
+    check_profile(bot, st, pending, native)
+    if ver == st.get("version"):
+        if contents != st["files"]:
+            raise fs.KBError("Stessa versione con contenuti diversi: serve una nuova release.")
+        if not pending.exists():
+            return "allineato"
+    cache = dest / "cache" / ver
+    if not cache.is_dir():
+        with fs.staging(cache) as stage:
+            fs.copy_files(source, stage, contents)
+            if fs.inventory(stage) != contents:
+                raise fs.KBError("File cambiati durante la copia; riprovare.")
+            (stage / "skills").mkdir(exist_ok=True)
+    if fs.inventory(cache) != contents:
+        raise fs.KBError("Cache non corrispondente alla release: allineamento sospeso.")
+    fs.save(pending, {"version": ver})
+    native.mkdir(parents=True, exist_ok=True)
+    for name in ("distribution.yaml", "SOUL.md"):
+        with NamedTemporaryFile(dir=native, delete=False) as fp:
+            tmp = Path(fp.name)
+            fp.write((cache / name).read_bytes())
+        try:
+            tmp.replace(native / name)
+        finally:
+            tmp.unlink(missing_ok=True)
+    installed_before = home.is_dir()
+    run("profile", "update", bot, "--yes") if installed_before else run("profile", "install", str(native), "--name", bot, "--yes")
+    (dest / "active").mkdir(exist_ok=True)
+    for key, value in (("skills.create_dir", str(dest / "active")),
+                       ("skills.external_dirs", json.dumps([str(cache / "skills")])),
+                       ("skills.project_discovery", "false"),
+                       ("skills.guard_agent_created", "true")):
+        run("config", "set", key, value, selected=bot)
+    if not st:
+        run("skills", "opt-out", selected=bot)
+        enroll(bot)
+    fs.save(dest / "profile.json", {"version": ver, "files": contents})
+    pending.unlink(missing_ok=True)
+    return "aggiornato" if st else "installato"
+
+
+def enroll(bot):
+    # The SDK documents a linked checkout as a local install. Only enroll on creation.
+    source = root() / "plugins" / ID
+    plugins = profile(bot) / "plugins"
+    plugins.mkdir(exist_ok=True)
+    target = plugins / ID
+    cfg = yaml_at(profile(bot) / "config.yaml").get("plugins", {}) or {}
+    if ID in cfg.get("disabled", []):
+        return
+    if target.is_symlink() and not target.exists():
+        raise fs.KBError(f"Bot {bot}: collegamento del plugin non disponibile.")
+    if not target.exists():
+        if not source.is_dir():
+            raise fs.KBError("Installa Hermes KB nel profilo principale prima di creare bot.")
+        try:
+            target.symlink_to(source, target_is_directory=True)
+        except OSError as exc:
+            raise fs.KBError(f"Bot {bot}: installa Hermes KB nel profilo e riprova il controllo.") from exc
+    if ID not in cfg.get("enabled", []):
+        run("plugins", "enable", ID, "--no-allow-tool-override", selected=bot)
+        if ID not in (yaml_at(profile(bot) / "config.yaml").get("plugins", {}) or {}).get("enabled", []):
+            raise fs.KBError(f"Bot {bot}: abilita Hermes KB nel profilo e riprova.")
+
+
+def state():
+    cfg = connection()
+    path = data_dir() / "last.json"
+    return {"connection": cfg, "results": [], **(fs.read(path) if path.is_file() else {})}
+
+
+def reconcile():
+    from . import revisions
+    cfg = connection()
+    if not cfg:
+        raise fs.KBError("Collega prima le cartelle della KB.")
+    result = []
+    with fs.lock(data_dir() / "check.lock"):
+        catalog = bot_folders(cfg)
+        known = (data_dir() / "bots").glob("*/profile.json")
+        for marker in known:
+            if marker.parent.name not in catalog:
+                result.append({"bot": marker.parent.name, "status": "non offerto; conservato"})
+        for bot, folder in sorted(catalog.items()):
+            row = {"bot": bot}
+            try:
+                with fs.lock(store(bot) / "turn.lock"):
+                    before = managed(bot)
+                    check_profile(bot, before)
+                    if before and cfg.get("operator") and profile(bot).is_dir() and not (store(bot) / "install.json").exists():
+                        try:
+                            revisions.flush(cfg, bot, before)
+                        except FAILURES as exc:
+                            row["storage_warning"] = str(exc)
+                    src, contents, warnings = latest(folder)
+                    status = provision(bot, src, contents) if src else "sorgente non pronta"
+                    row.update(status=status, warnings=warnings)
+                    st = managed(bot)
+                    if st:
+                        if cfg.get("operator") and profile(bot).is_dir():
+                            try:
+                                revisions.flush(cfg, bot, st)
+                                row.pop("storage_warning", None)
+                            except FAILURES as exc:
+                                row["storage_warning"] = str(exc)
+                        row["version"] = st["version"]
+            except FAILURES as exc:
+                row.update(status="non applicato", error=str(exc))
+            result.append(row)
+        fs.save(data_dir() / "last.json", {"results": result})
+    return state()

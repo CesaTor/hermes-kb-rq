@@ -1,0 +1,166 @@
+import importlib.util
+import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import demo
+from knowledge import files as fs, library as lib, revisions as rev
+
+
+class Workflow(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        folder = Path(self.temp.name)
+        self.it = folder / 'KB'
+        self.operator = folder / 'KB_OPERATOR'
+        self.local = folder / 'local'
+        self.admin = folder / 'admin'
+        self.it.mkdir()
+        self.operator.mkdir()
+        with patch('builtins.print'):
+            demo.seed(self.it, self.operator)
+        self.personal = self.operator / 'Martina'
+        self.bot = 'vendite'
+        self.skill = 'vendite-preventivo'
+        self.mock = patch.object(lib, 'root', return_value=self.local)
+        self.mock.start()
+        self.addCleanup(self.mock.stop)
+        lib.connect([str(self.operator)], personal=str(self.personal))
+        self.cfg = lib.connection()
+        self.folder = lib.bot_folders(self.cfg)[self.bot]
+        self.src, self.contents, _ = lib.latest(self.folder)
+        self.st = {'version': self.src.name, 'files': self.contents}
+        local = lib.store(self.bot)
+        shutil.copytree(self.src / 'skills', lib.official(self.bot, self.st))
+        fs.save(local / 'profile.json', self.st)
+
+    def edit(self, text):
+        rev.prepare(self.bot, self.skill, self.st)
+        with (rev.active(self.bot, self.skill) / 'SKILL.md').open('a') as f:
+            f.write('\n' + text + '\n')
+        rev.capture(self.cfg, self.bot, self.skill, self.st)
+        return rev.heads(self.bot)[self.skill]
+
+    def as_it(self):
+        return patch.object(lib, 'root', return_value=self.admin)
+
+    def exchange(self):
+        with patch('builtins.print'):
+            demo.exchange(self.it, self.operator)
+
+    def confirm(self, ident, publish=False):
+        with self.as_it():
+            lib.connect([str(self.it)], operators=str(self.it / 'Operatori'))
+            selected = rev.review('martina', self.bot, self.skill, ident)
+            result = rev.close('martina', self.bot, self.skill, ident, selected['version'], selected['digest'], selected['official_digest'], publish)
+        return result
+
+    def test_latest_archive_wait_and_stale_review(self):
+        first = self.edit('Prima modifica.')
+        second = self.edit('Seconda modifica.')
+        self.exchange()
+        with self.as_it():
+            lib.connect([str(self.it)], operators=str(self.it / 'Operatori'))
+            rows = rev.proposals()['proposals']
+            self.assertEqual([x['revision'] for x in rows], [second])
+        third = self.edit('Terza modifica dopo apertura della proposta.')
+        self.assertEqual(self.confirm(second, publish=True)['version'], '1.0.1')
+        self.exchange()
+        rev.flush(self.cfg, self.bot, self.st)
+        self.assertEqual(rev.heads(self.bot)[self.skill], third)
+        self.assertTrue(rev.active(self.bot, self.skill).exists())
+        self.assertTrue((self.it / 'Operatori' / 'Martina' / 'storico' / self.bot / 'gestite' / self.skill / first).is_dir())
+        self.confirm(third)
+        self.exchange()
+        rev.flush(self.cfg, self.bot, self.st)
+        self.assertTrue(rev.active(self.bot, self.skill).exists())
+        rev.flush(self.cfg, self.bot, {'version': '1.0.1', 'files': self.contents})
+        self.assertFalse(rev.active(self.bot, self.skill).exists())
+        self.assertEqual(rev.heads(self.bot), {})
+        self.assertIn('Seconda modifica.', (self.it / 'Vendite' / '_azienda_' / 'bots' / self.bot / 'releases' / '1.0.1' / 'skills' / self.skill / 'SKILL.md').read_text())
+        with self.as_it():
+            self.assertEqual(rev.proposals()['proposals'], [])
+
+    def test_partial_archive_and_version_wait(self):
+        ident = self.edit('Attesa della pubblicazione.')
+        self.exchange()
+        self.confirm(ident, publish=True)
+        a = rev.history(self.personal, self.bot)
+        archived = a / 'gestite' / self.skill / ident
+        archived.mkdir(parents=True)
+        deposited = a / 'skills' / self.skill / ident
+        shutil.rmtree(deposited)
+        rev.flush(self.cfg, self.bot, self.st)
+        self.assertTrue(rev.active(self.bot, self.skill).exists())
+        self.assertTrue(deposited.exists())
+        shutil.rmtree(archived)
+        self.exchange()
+        rev.flush(self.cfg, self.bot, self.st)
+        self.assertTrue(rev.active(self.bot, self.skill).exists())
+        rev.flush(self.cfg, self.bot, {'version': '1.0.1', 'files': self.contents})
+        self.assertFalse(rev.active(self.bot, self.skill).exists())
+
+    def test_new_skill_archive_and_offline_retry(self):
+        self.skill = 'nuova-skill'
+        dest = rev.active(self.bot, self.skill)
+        dest.mkdir(parents=True)
+        (dest / 'SKILL.md').write_text('---\nname: nuova-skill\ndescription: Di prova\n---\n# Skill nuova\n')
+        with patch.object(rev, 'deliver', side_effect=OSError('offline')):
+            with self.assertRaises(OSError):
+                rev.capture(self.cfg, self.bot, self.skill, self.st)
+        ident = rev.heads(self.bot)[self.skill]
+        rev.flush(self.cfg, self.bot, self.st)
+        self.exchange()
+        self.confirm(ident)
+        self.exchange()
+        rev.flush(self.cfg, self.bot, self.st)
+        self.assertFalse(dest.exists())
+        self.assertTrue(rev.journal(self.bot, self.skill, ident).exists())
+
+    def test_partial_release_and_duplicate_department(self):
+        higher = self.folder / 'releases' / '1.0.2'
+        higher.mkdir()
+        chosen, _, warnings = lib.latest(self.folder)
+        self.assertEqual(chosen.name, '1.0.0')
+        self.assertTrue(warnings)
+        duplicate = self.operator.parent / 'Altro nome'
+        shutil.copytree(self.operator / 'Vendite', duplicate)
+        with self.assertRaises(fs.KBError):
+            lib.bot_folders({'roots': [str(self.operator), str(duplicate)]})
+        with self.assertRaises(fs.KBError):
+            fs.child(self.src, '..')
+        with self.assertRaises(fs.KBError):
+            rev.proposals()
+
+    def test_prepared_no_edit_not_published(self):
+        rev.prepare(self.bot, self.skill, self.st)
+        rev.capture(self.cfg, self.bot, self.skill, self.st)
+        self.assertEqual(rev.heads(self.bot), {})
+        rev.clean_prepared(self.bot)
+        self.assertFalse(rev.active(self.bot, self.skill).exists())
+
+    def test_lock_excludes_other_operation(self):
+        path = self.local / 'check.lock'
+        with fs.lock(path):
+            self.assertIsNone(fs.acquire(path))
+        with fs.lock(path):
+            pass
+
+    def test_dashboard_contract(self):
+        import fastapi
+        from fastapi.testclient import TestClient
+        # Load the file like Hermes's dashboard loader, without importing it as a plugin package.
+        spec = importlib.util.spec_from_file_location('test_kb_dashboard', Path(demo.__file__).parent / 'dashboard/plugin_api.py')
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = module
+        spec.loader.exec_module(module)
+        app = fastapi.FastAPI()
+        app.include_router(module.router)
+        with patch.object(module.library, 'root', return_value=self.local), TestClient(app) as client:
+            self.assertEqual(client.get('/state').json()['connection']['operator'], 'martina')
+            self.assertEqual(client.get('/proposals').status_code, 400)
+            self.assertEqual(client.post('/close', json={}).status_code, 422)
