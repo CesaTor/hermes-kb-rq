@@ -114,12 +114,14 @@ Hermes KB. Non c’è un controllo periodico e non viene mai rimosso un bot.
 ## 7. Solo IT: pubblicare e preparare un reparto
 
 - Pubblicare una modifica approvata: **Impostazioni → Hermes KB → Leggi proposte IT**, confronto,
-  **Pubblica e archivia**. Alza la patch da sola.
+  **Pubblica e archivia**. Alza la patch da sola. Da terminale, `hermes kb proposals` elenca le
+  proposte presenti nelle condivisioni collegate.
 - Pubblicare a mano: modifica `SOUL.md` e `skills/` nella cartella del bot, aumenta `version` in
   `distribution.yaml`, poi `hermes kb seal <bot>`. Con la stessa versione e contenuti diversi `seal`
   rifiuta: aumenta la versione.
-- Nuovo reparto o nuovo operatore: copia i modelli da `_copy/` e `Operatori/_copy/`, cambia
-  `reparto_id`, `name` del bot e `operatore_id`, poi `hermes kb seal <bot>`.
+- Nuovo reparto: `cp -R _copy "<Reparto>"`, rinomina `bots/_copy` con l’id del bot, cambia
+  `reparto_id` e `name`, poi `hermes kb seal <bot>`. Nuovo operatore: copia `Operatori/_copy` in
+  `Operatori/<nome>`, cambia `operatore_id` e crea `storico/<bot>/` per ogni bot che userà.
 - Condividi la cartella personale **creata dall’IT**, non una cartella vuota creata dall’utente:
   altrimenti `operatore.yaml` non arriva. `Operatori/` non si condivide mai con un operatore.
 
