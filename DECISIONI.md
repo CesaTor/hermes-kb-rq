@@ -126,6 +126,20 @@ introduca stati fuori elenco. Aggiungere uno stato obbliga ad aggiornare il READ
 **Limite noto.** La skill nel profilo Hermes non è nel repository: la sua coerenza resta
 manuale. Il test copre il README, che è la fonte citata dal codice.
 
+## D10 — Il plugin può vivere nel profilo, non solo nella radice
+
+**Problema.** `enroll()` cercava la propria copia in `<root>/plugins/hermes-kb` per collegarla ai
+profili dei bot. Hermes però installa un plugin anche in `profiles/<nome>/plugins/`: su
+un'installazione per-profilo nessun bot poteva nascere, con il messaggio «Installa Hermes KB
+nel profilo principale prima di creare bot». Scoperto provando il reparto IT su un'istanza
+pulita.
+
+**Decisione.** `plugin_source()` preferisce la copia condivisa e ricade su quella del profilo
+in cui il plugin sta girando. Un solo punto da cambiare, e il comportamento vecchio resta
+quello predefinito quando la copia condivisa esiste.
+
+**Prove.** `test_workflow.PluginSource`.
+
 ## D8 — L'identità la dichiara un marcatore, non il nome della cartella
 
 **Problema.** Serviva uno script capace di riconoscere cosa contiene una cartella senza

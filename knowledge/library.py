@@ -433,9 +433,20 @@ def seed_model(bot):
                 target.symlink_to(origin, target_is_directory=True)
 
 
+def plugin_source():
+    """Where this plugin is installed: the main root, or the profile's own plugins dir.
+
+    Hermes installs a plugin either under ``<root>/plugins`` (shared by every profile) or
+    under ``<root>/profiles/<name>/plugins`` (that profile only). Bot profiles are enrolled
+    from whichever copy is running, so a per-profile install can create bots too.
+    """
+    shared = root() / "plugins" / ID
+    return shared if shared.is_dir() else Path(__file__).resolve().parents[1]
+
+
 def enroll(bot):
     # The SDK documents a linked checkout as a local install. Only enroll on creation.
-    source = root() / "plugins" / ID
+    source = plugin_source()
     plugins = profile(bot) / "plugins"
     plugins.mkdir(exist_ok=True)
     target = plugins / ID

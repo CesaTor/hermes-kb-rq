@@ -42,6 +42,11 @@ Scope: plugin nativo, ciclo revisioni e release, demo Nextcloud con viste distin
   EXPECT: /^OK$/m
   EVIDENCE: classe Documentation (D6)
 
+- [x] G12: i bot si creano anche quando il plugin è installato nel profilo
+  CHECK: python3 -m unittest discover -s tests -v
+  EXPECT: /^OK$/m
+  EVIDENCE: test_workflow.PluginSource; trovato provando l'istanza pulita (D10)
+
 - [x] G10: una cartella è riconosciuta dai suoi marcatori, non dal nome
   CHECK: python3 -m unittest discover -s tests -v
   EXPECT: /^OK$/m

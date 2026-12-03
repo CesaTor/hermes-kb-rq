@@ -251,6 +251,15 @@ class Workflow(unittest.TestCase):
             self.assertEqual(client.post('/close', json={}).status_code, 422)
 
 
+class PluginSource(unittest.TestCase):
+    def test_falls_back_to_the_installed_plugin_when_the_root_has_none(self):
+        # Hermes may install a plugin inside profiles/<name>/plugins, not in <root>/plugins.
+        with tempfile.TemporaryDirectory() as name, patch.object(lib, 'root', return_value=Path(name)):
+            source = lib.plugin_source()
+            self.assertTrue(source.is_dir(), source)
+            self.assertEqual(source.name, 'hermes-kb')
+
+
 class Documentation(unittest.TestCase):
     STATUSES = ('allineato', 'installato', 'aggiornato', 'reinstallato', 'in uso',
                 'non applicato', 'sorgente non pronta', 'non offerto; conservato')
