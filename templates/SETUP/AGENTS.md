@@ -99,6 +99,9 @@ profilo principale non è configurato: fermati e chiedi all’utente di configur
 Da qui in poi il controllo parte all’avvio di Desktop e con **Controlla ora** in Impostazioni →
 Hermes KB. Non c’è un controllo periodico e non viene mai rimosso un bot.
 
+Dopo aver installato o aggiornato bot, **riavvia Hermes Desktop**: il gateway che serve le chat deve
+conoscere i profili nuovi. Se una chat risponde «profile_mismatch», è questo: riavvia l’app.
+
 ## 6. Come si lavora
 
 - Il **SOUL** del bot è certificato e viene sostituito a ogni aggiornamento: non si modifica. Per
