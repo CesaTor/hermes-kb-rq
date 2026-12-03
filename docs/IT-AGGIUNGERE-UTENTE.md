@@ -106,6 +106,7 @@ hermes kb seal sviluppo
 |---|---|
 | `Nessun reparto trovato` | La cartella condivisa non contiene `_azienda_/reparto.yaml` su un livello leggibile. Condividere la cartella che contiene `_azienda_`, non le sue sottocartelle. |
 | `Due condivisioni dichiarano lo stesso reparto` | Due cartelle collegate hanno lo stesso `reparto_id`. Lasciarne una o correggere l’id. |
+| Un bot è sparito da Hermes | L’utente ha cancellato il profilo: al prossimo `hermes kb check` (o avvio di Desktop) torna come nuovo, senza chat e memoria. |
 | Bot non installato, nessun errore | Le liste non si trovano: `hermes kb status` e verificare di aver collegato la cartella del reparto (sola lettura) oltre alla personale. |
 | `Sorgente più vecchia della versione locale` | Sul cloud c’è una release precedente a quella installata. Il bot resta fermo: non è un errore da correggere retrocedendo. |
 | `Esiste un profilo omonimo non gestito` | Sulla macchina esiste già un bot con quel nome creato a mano. Rinominarlo o eliminarlo consapevolmente; il plugin non lo sovrascrive. |

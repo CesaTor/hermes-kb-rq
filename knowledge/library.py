@@ -252,10 +252,9 @@ def provision(bot, source, contents):
         raise fs.KBError("Sorgente più vecchia della versione locale; bot non modificato.")
     pending = dest / "install.json"
     native = dest / "distribution"
-    if st and not home.is_dir():
-        return "profilo rimosso; conservato lo storico"
+    reinstalled = bool(st) and not home.is_dir()
     check_profile(bot, st)
-    if ver == st.get("version"):
+    if ver == st.get("version") and home.is_dir():
         if contents != st["files"]:
             raise fs.KBError("Stessa versione con contenuti diversi: serve una nuova release.")
         if not pending.exists():
@@ -287,13 +286,15 @@ def provision(bot, source, contents):
                        ("skills.project_discovery", "false"),
                        ("skills.guard_agent_created", "true")):
         run("config", "set", key, value, selected=bot)
-    if not st:
+    if not installed_before:
         run("skills", "opt-out", selected=bot)
         enroll(bot)
     seed_model(bot)
     fs.save(dest / "profile.json", {"version": ver, "files": contents})
     pending.unlink(missing_ok=True)
-    return "aggiornato" if st else "installato"
+    if installed_before:
+        return "aggiornato"
+    return "reinstallato" if reinstalled else "installato"
 
 
 MODEL = "requrv-small-3.8"

@@ -115,7 +115,7 @@ Gli ID sono per associazione, **non** concedono accesso. Validare nomi e percors
 
 - **Release:** incrementi solo in avanti, un pubblicatore alla volta per bot; nessun lock distribuito. Una scrittura concorrente o non sincronizzata non dà diritto a pubblicare sopra il lavoro altrui.
 - **Varianti:** un dispositivo di scrittura per operatore nel pilot. Se si osservano due linee indipendenti della stessa skill, conservarle e segnalarle al revisore: «più recente» vale nella stessa successione, non per due copie concorrenti. Nessuna fusione automatica.
-- **Revoca:** togliere una condivisione controlla l’accesso futuro nel cloud, non cancella le copie già scaricate. I profili non vengono rimossi automaticamente. Se il cliente richiede blocco o cancellazione offline su revoca, è un requisito distinto di gestione dispositivi.
+- **Revoca e ripristino:** togliere una condivisione controlla l’accesso futuro nel cloud, non cancella le copie già scaricate. Il plugin non rimuove profili quando un bot esce dal catalogo. Un bot **ancora offerto** che l’utente cancella da Hermes viene reinstallato al controllo successivo, come nuovo: chat e memoria eliminate non tornano. Se il cliente richiede blocco o cancellazione offline su revoca, è un requisito distinto di gestione dispositivi.
 - **Distribuzione:** nessun segreto nella KB; niente sincronizzazione automatica di chat o memoria, né scrittura generica nella conoscenza dai bot operativi. Una conferma nella UI non sostituisce i permessi del sistema.
 
 ## 6. Gate per il pilot

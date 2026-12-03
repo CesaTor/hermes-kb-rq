@@ -127,6 +127,12 @@ print('NATIVE HOOK PASS')
         assert (bot / 'memories/MEMORY.md').read_text() == 'memoria preservata'
         assert not (home / 'plugin-data/hermes-kb/bots/vendite/active/vendite-preventivo').exists()
         assert 'Preventivo aggiornato' in process('-c', "from tools.skills_tool import skill_view; print(skill_view('vendite-preventivo'))", h=bot)
+        cli('profile', 'delete', 'vendite', '--yes')
+        assert not bot.exists()
+        again = json.loads(cli('kb', 'check'))['results']
+        assert any(p['status'] == 'reinstallato' for p in again), again
+        assert (bot / 'SOUL.md').is_file()
+        assert 'Preventivo aggiornato' in process('-c', "from tools.skills_tool import skill_view; print(skill_view('vendite-preventivo'))", h=bot)
         render(root / 'render')
         print('HERMES NATIVE PASS')
 

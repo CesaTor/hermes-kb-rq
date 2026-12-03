@@ -90,6 +90,8 @@ hermes kb check
   virtuali; Drive: «Disponibile offline»). Aspetta e ripeti `hermes kb check`.
 - Un bot `non applicato` riporta il motivo: leggilo, non aggirarlo.
 - Un bot `non offerto; conservato` non è più nel catalogo: resta installato, decide l’utente.
+- Un bot `reinstallato` era stato cancellato da Hermes ed è ancora offerto: torna come nuovo, senza
+  le sue chat e la sua memoria.
 
 Il plugin copia nel bot il modello, il provider e `agent.reasoning_effort: medium` dal profilo
 principale, solo se il bot non ne ha già. Se il controllo dice che il bot non ha un modello, il
