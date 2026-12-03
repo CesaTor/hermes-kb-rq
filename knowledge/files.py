@@ -64,7 +64,7 @@ def save(path, value):
 
 
 def directories(path):
-    """Real subdirectories; a cloud placeholder that cannot be read is skipped, not fatal."""
+    """Real subdirectories; `_`/`.` are templates or metadata, unreadable placeholders are skipped."""
     try:
         if not path.is_dir():
             return []
@@ -74,7 +74,7 @@ def directories(path):
     found = []
     for p in entries:
         try:
-            if not p.name.startswith(".") and p.is_dir() and not p.is_symlink():
+            if not p.name.startswith((".", "_")) and p.is_dir() and not p.is_symlink():
                 found.append(p)
         except OSError:
             continue

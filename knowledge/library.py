@@ -150,11 +150,11 @@ def skill_files(folder):
     return paths
 
 
-def release(root, bot, ver):
-    fs.version(ver)
+def release(root, bot):
     manifest = yaml_at(fs.child(root, "distribution.yaml"))
-    if manifest.get("name") != bot or str(manifest.get("version")) != ver:
-        raise fs.KBError(f"Identità o versione incoerente: {root}.")
+    ver = fs.version(str(manifest.get("version")))
+    if manifest.get("name") != bot:
+        raise fs.KBError(f"Identità incoerente: {root}.")
     if set(manifest) - {"name", "version", "description", "author", "requires_hermes"}:
         raise fs.KBError(f"Manifest della distribuzione non supportato: {root}.")
     contents = fs.verified(root, "release.json")["files"]
@@ -166,45 +166,39 @@ def release(root, bot, ver):
         skill_files(skill)
     if "SOUL.md" not in contents:
         raise fs.KBError(f"Identità del bot mancante: {root}.")
-    return contents
+    return ver, contents
 
 
-def seal(bot, ver):
-    """Validate a hand-prepared releases/<ver>/ and write its integrity manifest."""
+def seal(bot):
+    """Validate the published bot folder and write its integrity manifest."""
     folder = bot_folders(connection()).get(fs.slug(bot))
     if not folder:
         raise fs.KBError(f"Bot {bot} non trovato nelle condivisioni collegate.")
-    fs.version(ver)
-    release_dir = fs.child(folder, "releases", ver)
-    if not release_dir.is_dir():
-        raise fs.KBError(f"Release assente: {release_dir}.")
-    manifest = fs.child(release_dir, "release.json")
-    if manifest.exists():
-        raise fs.KBError("Questa release è già sigillata: usane una nuova.")
-    contents = fs.inventory(release_dir)
-    fs.save(manifest, {"files": contents})
+    manifest = fs.child(folder, "release.json")
+    before = fs.read(manifest) if manifest.is_file() else {}
+    declared = ".".join(map(str, fs.version(str(yaml_at(fs.child(folder, "distribution.yaml"))["version"]))))
+    contents = fs.inventory(folder, ("release.json",))
+    if before.get("files") == contents and before.get("version") == declared:
+        raise fs.KBError(f"{bot} {declared} è già sigillato con questi contenuti: cambia la versione per pubblicare.")
+    fs.save(manifest, {"version": declared, "files": contents})
     try:
-        release(release_dir, bot, ver)
+        ver, checked = release(folder, bot)
     except fs.KBError:
-        manifest.unlink(missing_ok=True)
+        if before:
+            fs.save(manifest, before)
+        else:
+            manifest.unlink(missing_ok=True)
         raise
-    return {"bot": bot, "version": ver, "files": len(contents)}
+    return {"bot": bot, "version": ".".join(map(str, ver)), "files": len(checked)}
 
 
-def latest(folder):
-    candidates = []
-    for p in fs.directories(fs.child(folder, "releases")):
-        try:
-            candidates.append((fs.version(p.name), p))
-        except fs.KBError as exc:
-            raise fs.KBError(f"Release o conflitto cloud non riconosciuto: {p.name}.") from exc
-    issues = []
-    for _, p in sorted(candidates, reverse=True):
-        try:
-            return p, release(p, folder.name, p.name), issues
-        except FAILURES as exc:
-            issues.append(str(exc))
-    return None, {}, issues or ["Nessuna release pubblicata."]
+def current(folder):
+    """The bot folder is the only published version: validate it in place."""
+    try:
+        ver, contents = release(folder, folder.name)
+        return folder, ".".join(map(str, ver)), contents, []
+    except FAILURES as exc:
+        return None, "", {}, [str(exc)]
 
 
 def store(bot):
@@ -255,7 +249,7 @@ def check_profile(bot, st, pending=None, native=None):
 def provision(bot, source, contents):
     dest = store(bot)
     st = managed(bot)
-    ver = source.name
+    ver = str(yaml_at(fs.child(source, "distribution.yaml"))["version"])
     home = profile(bot)
     if st.get("version") and fs.version(ver) < fs.version(st["version"]):
         raise fs.KBError("Sorgente più vecchia della versione locale; bot non modificato.")
@@ -357,7 +351,7 @@ def reconcile():
                             revisions.flush(cfg, bot, before)
                         except FAILURES as exc:
                             row["storage_warning"] = str(exc)
-                    src, contents, warnings = latest(folder)
+                    src, version, contents, warnings = current(folder)
                     status = provision(bot, src, contents) if src else "sorgente non pronta"
                     row.update(status=status, warnings=warnings)
                     st = managed(bot)

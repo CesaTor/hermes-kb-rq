@@ -15,7 +15,7 @@ Scope: plugin nativo, ciclo revisioni e release, demo Nextcloud con viste distin
   EVIDENCE: validate/doctor senza errori, 2 bot installati, hook reali, pubblicazione 1.0.1, memoria conservata, rendering Desktop con React
 
 - [x] G3: le viste Nextcloud contengono esclusivamente i bot e gli spazi previsti
-  CHECK: python3 demo.py verify
+  CHECK: python3 tests/fixtures.py
   EXPECT: NEXTCLOUD DEMO PASS
   EVIDENCE: KB e KB_OPERATOR popolate il 2026-12-03 su demo201.compose.itservicenet.net
 

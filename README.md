@@ -9,10 +9,16 @@ Requisiti e decisioni: [PRD](PRD.md) e [specifica tecnica](SPECIFICA.md). Per ag
 ```text
 KB/Vendite/_azienda_/
 ├── reparto.yaml                  reparto_id
-├── bots/vendite/releases/1.0.0/  distribution.yaml, SOUL.md, skills/, release.json
+├── bots/vendite/                 distribution.yaml (versione), SOUL.md, skills/, release.json
 └── conoscenza/                   schede OKF, lette dal bot
+KB/_copy/                         modello di reparto, ignorato dal plugin
+KB/Operatori/_copy/               modello di cartella operatore
 KB/Operatori/Martina/             operatore.yaml e storico/<bot>/{skills,gestite}
 ```
+
+La cartella del bot **è** la versione pubblicata: la versione sta in `distribution.yaml` e
+`release.json` ne elenca le impronte. Ogni cartella che inizia con `_` è un modello e non viene
+scoperta come reparto, bot o operatore.
 
 - Il plugin scopre i reparti in `_azienda_/reparto.yaml` e i bot nelle loro release: nessun `bots.yaml`.
 - Hermes installa e aggiorna i profili; le skill ufficiali restano fuori dalla cartella standard del profilo e sono attive tramite `skills.external_dirs`.
@@ -37,6 +43,17 @@ hermes plugins validate .
 ```
 
 In Hermes Desktop: Impostazioni → Plugin → Hermes KB.
+
+## Partire da un nuovo reparto
+
+`templates/_copy/` è il modello di reparto, `templates/Operatori/_copy/` quello della cartella di un operatore, `templates/esempio-sviluppo/` il reparto iniziale già pronto.
+
+```sh
+python3 demo.py templates                # copia _copy e Operatori/_copy nella KB
+cp -R templates/esempio-sviluppo "…/KB/Sviluppo"
+python3 demo.py scaffold cesatest        # operatore.yaml + storico per ogni bot
+hermes kb seal sviluppo
+```
 
 ## Demo con le due viste
 
@@ -66,7 +83,7 @@ hermes kb check
 
 Ogni bot appena installato non ha un modello: configurarlo una volta nel profilo, ad esempio da Desktop. Il plugin non copia chiavi API.
 
-Per preparare una release a mano: creare `releases/<versione>/` con `distribution.yaml`, `SOUL.md` e `skills/`, poi `hermes kb seal <bot> <versione>` per validarla e scriverne le impronte. Non modificare una release già sigillata.
+Per pubblicare a mano: modificare `distribution.yaml`, `SOUL.md` e `skills/` nella cartella del bot, aumentare la versione, poi `hermes kb seal <bot>` per validarla e riscrivere le impronte. Se non cambi la versione, `seal` rifiuta contenuti diversi.
 
 ## Revisione IT
 

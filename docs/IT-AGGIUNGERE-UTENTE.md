@@ -2,6 +2,8 @@
 
 Da seguire quando entra una persona nuova, o quando un operatore cambia reparto. Richiede accesso da amministratore a Nextcloud e all’albero `KB` dell’IT. Non richiede un server: i bot sono profili Hermes sui computer degli operatori.
 
+I modelli stanno in `templates/` del repository: `_copy` è un reparto vuoto, `Operatori/_copy` una cartella operatore, `esempio-sviluppo` il reparto iniziale con un bot completo. Ogni cartella che inizia con `_` è ignorata dal plugin.
+
 ## Cosa deve esistere già
 
 - Un reparto configurato: `KB/<Reparto>/_azienda_/reparto.yaml`, i bot in `_azienda_/bots/<bot>/releases/<versione>/` e almeno una release sigillata.
@@ -88,16 +90,15 @@ hermes kb check
 
 ## 6. Pubblicare una nuova versione
 
-Per preparare a mano una release (primo bot, o modifica fuori dalla revisione IT):
+Per pubblicare a mano (primo bot, o modifica fuori dalla revisione IT):
 
 ```sh
-cd "…/KB/Vendite/_azienda_/bots/vendite"
-cp -R releases/1.0.0 releases/1.1.0
-# aggiornare version: "1.1.0" in releases/1.1.0/distribution.yaml e modificare SOUL.md/skills/
-hermes kb seal vendite 1.1.0
+cd "…/KB/Sviluppo/_azienda_/bots/sviluppo"
+# modificare SOUL.md e skills/, poi aumentare version: in distribution.yaml
+hermes kb seal sviluppo
 ```
 
-`seal` valida la release e scrive `release.json` con le impronte. Da quel momento i computer la ricevono al prossimo **Controlla ora** o all’avvio di Desktop. Non modificare una release già sigillata: crearne una nuova. Per pubblicare una proposta approvata usare invece **Pubblica e archivia** in Desktop, che incrementa la patch da sola.
+`seal` valida il bot e riscrive `release.json` con le impronte. Da quel momento i computer lo ricevono al prossimo **Controlla ora** o all’avvio di Desktop. Con la stessa versione e contenuti diversi `seal` rifiuta: aumenta la versione. Per pubblicare una proposta approvata usare invece **Pubblica e archivia** in Desktop, che incrementa la patch da sola.
 
 ## Problemi frequenti
 

@@ -261,10 +261,11 @@ def lookup(cfg, operator, bot, skill, rev):
     path = fs.child(history(personal, bot), "skills", skill, rev)
     selected = revision(path, operator, bot, skill)
     validate_files(path, selected, skill)
-    official, content, issues = lib.latest(bots[bot])
+    folder = bots[bot]
+    official, version, content, issues = lib.current(folder)
     if issues or not official:
         raise fs.KBError("La versione ufficiale non è completamente sincronizzata.")
-    return personal, path, selected, official, content
+    return personal, path, selected, official, version, content
 
 
 def validate_files(path, selected, skill):
@@ -277,7 +278,7 @@ def validate_files(path, selected, skill):
 
 
 def review(operator, bot, skill, rev):
-    _, path, data, official, content = lookup(lib.connection(), operator, bot, skill, rev)
+    _, path, data, official, version, content = lookup(lib.connection(), operator, bot, skill, rev)
     prior = fs.child(official, "skills", skill)
     old = lib.skill_files(prior) if prior.is_dir() else {}
     result = []
@@ -291,7 +292,7 @@ def review(operator, bot, skill, rev):
         except UnicodeError:
             diff = "File binario modificato: esaminarlo separatamente."
         result.append({"file": name, "diff": diff[:16000], "truncated": len(diff) > 16000})
-    return {"version": official.name, "base": data["base"], "files": result,
+    return {"version": version, "base": data["base"], "files": result,
             "digest": fingerprint(data), "official_digest": fingerprint(content)}
 
 
@@ -300,33 +301,34 @@ def fingerprint(data):
     return hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
 
 
-def publish(official, content, proposal, snapshot, skill):
-    major, minor, patch = fs.version(official.name)
-    ver = f"{major}.{minor}.{patch+1}"
-    dest = fs.child(official.parent, ver)
-    with fs.staging(dest) as stage:
-        prefix = f"skills/{skill}/"
-        keep = {name: digest for name, digest in content.items() if not name.startswith(prefix)}
-        fs.copy_files(official, stage, keep)
-        fs.copy_files(proposal, fs.child(stage, "skills", skill), snapshot["files"])
-        expected = {**keep, **{prefix + name: digest for name, digest in snapshot["files"].items()}}
-        if fs.inventory(stage) != expected:
-            raise fs.KBError("I file sono cambiati dopo il confronto. Riapri la proposta.")
-        manifest = lib.yaml_at(stage / "distribution.yaml")
-        manifest["version"] = ver
-        from ruamel.yaml import YAML
-        with (stage / "distribution.yaml").open("w", encoding="utf-8") as fp:
-            YAML(typ="safe").dump(manifest, fp)
-        fs.save(stage / "release.json", {"files": fs.inventory(stage)})
-        lib.release(stage, manifest["name"], ver)
+def publish(folder, content, proposal, snapshot, skill):
+    """Write the approved skill into the published bot folder and bump its patch version."""
+    manifest = lib.yaml_at(fs.child(folder, "distribution.yaml"))
+    major, minor, patch = fs.version(str(manifest["version"]))
+    ver = f"{major}.{minor}.{patch + 1}"
+    prefix = f"skills/{skill}/"
+    keep = {name: digest for name, digest in content.items() if not name.startswith(prefix)}
+    expected = {**keep, **{prefix + name: digest for name, digest in snapshot["files"].items()}}
+    from ruamel.yaml import YAML
+    with (folder / "distribution.yaml").open("w", encoding="utf-8") as fp:
+        YAML(typ="safe").dump({**manifest, "version": ver}, fp)
+    fs.copy_files(proposal, fs.child(folder, "skills", skill), snapshot["files"])
+    for name in fs.inventory(fs.child(folder, "skills", skill)):
+        if name not in snapshot["files"]:
+            fs.child(fs.child(folder, "skills", skill), *name.split("/")).unlink()
+    written = fs.inventory(folder, ("release.json",))
+    if {k: v for k, v in written.items() if k != "distribution.yaml"} != {k: v for k, v in expected.items() if k != "distribution.yaml"}:
+        raise fs.KBError("I file sono cambiati durante la pubblicazione. Riapri la proposta.")
+    fs.save(fs.child(folder, "release.json"), {"version": ver, "files": written})
+    lib.release(folder, manifest["name"])
     return ver
 
 
 def close(operator, bot, skill, rev, expected_version, digest, official_digest, publish_change=False):
     cfg = lib.connection()
     with fs.lock(lib.data_dir() / "review.lock"):
-        personal, path, chosen, official, content = lookup(cfg, operator, bot, skill, rev)
-        if official.name != expected_version or fingerprint(chosen) != digest or fingerprint(content) != official_digest:
+        personal, path, chosen, official, version, content = lookup(cfg, operator, bot, skill, rev)
+        if version != expected_version or fingerprint(chosen) != digest or fingerprint(content) != official_digest:
             raise fs.KBError("La proposta o la versione ufficiale è cambiata. Riapri il confronto.")
         grouped = history(personal, bot)
         target = fs.child(grouped, "gestite", skill, rev)
@@ -360,7 +362,7 @@ def close(operator, bot, skill, rev, expected_version, digest, official_digest, 
         if publish_change:
             prefix = f"skills/{skill}/"
             current = {name[len(prefix):]: hash_ for name, hash_ in content.items() if name.startswith(prefix)}
-            published = official.name if current == chosen["files"] else publish(official, content, path, chosen, skill)
+            published = version if current == chosen["files"] else publish(official, content, path, chosen, skill)
             fs.save(receipt, {"digest": digest, "version": published})
             inherited.append(published)
         wait = max(inherited, key=fs.version, default="")

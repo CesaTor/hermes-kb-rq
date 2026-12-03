@@ -32,8 +32,8 @@ class Workflow(unittest.TestCase):
         lib.connect([str(self.operator)], personal=str(self.personal))
         self.cfg = lib.connection()
         self.folder = lib.bot_folders(self.cfg)[self.bot]
-        self.src, self.contents, _ = lib.latest(self.folder)
-        self.st = {'version': self.src.name, 'files': self.contents}
+        self.src, self.version, self.contents, _ = lib.current(self.folder)
+        self.st = {'version': self.version, 'files': self.contents}
         local = lib.store(self.bot)
         shutil.copytree(self.src / 'skills', lib.official(self.bot, self.st))
         fs.save(local / 'profile.json', self.st)
@@ -81,7 +81,9 @@ class Workflow(unittest.TestCase):
         rev.flush(self.cfg, self.bot, {'version': '1.0.1', 'files': self.contents})
         self.assertFalse(rev.active(self.bot, self.skill).exists())
         self.assertEqual(rev.heads(self.bot), {})
-        self.assertIn('Seconda modifica.', (self.it / 'Vendite' / '_azienda_' / 'bots' / self.bot / 'releases' / '1.0.1' / 'skills' / self.skill / 'SKILL.md').read_text())
+        published = self.it / 'Vendite' / '_azienda_' / 'bots' / self.bot
+        self.assertIn('Seconda modifica.', (published / 'skills' / self.skill / 'SKILL.md').read_text())
+        self.assertIn('1.0.1', (published / 'distribution.yaml').read_text())
         with self.as_it():
             self.assertEqual(rev.proposals()['proposals'], [])
 
@@ -121,12 +123,13 @@ class Workflow(unittest.TestCase):
         self.assertFalse(dest.exists())
         self.assertTrue(rev.journal(self.bot, self.skill, ident).exists())
 
-    def test_partial_release_and_duplicate_department(self):
-        higher = self.folder / 'releases' / '1.0.2'
-        higher.mkdir()
-        chosen, _, warnings = lib.latest(self.folder)
-        self.assertEqual(chosen.name, '1.0.0')
+    def test_partial_publish_and_duplicate_department(self):
+        manifest = self.folder / 'distribution.yaml'
+        manifest.write_text(manifest.read_text().replace('1.0.0', '1.0.2'))
+        chosen, version, _, warnings = lib.current(self.folder)
+        self.assertIsNone(chosen)
         self.assertTrue(warnings)
+        self.assertEqual(version, '')
         duplicate = self.operator.parent / 'Altro nome'
         shutil.copytree(self.operator / 'Vendite', duplicate)
         with self.assertRaises(fs.KBError):
@@ -171,18 +174,20 @@ class Sealing(unittest.TestCase):
         with tempfile.TemporaryDirectory() as name:
             root = Path(name) / 'KB'
             folder = root / 'Vendite' / '_azienda_'
-            release = folder / 'bots' / 'vendite' / 'releases' / '1.0.0'
+            release = folder / 'bots' / 'vendite'
             (release / 'skills' / 'demo').mkdir(parents=True)
             (folder / 'reparto.yaml').write_text('reparto_id: vendite\n')
             (release / 'distribution.yaml').write_text('name: vendite\nversion: "1.0.0"\n')
             (release / 'SOUL.md').write_text('# Vendite\n')
             (release / 'skills/demo/SKILL.md').write_text('---\nname: demo\ndescription: Demo\n---\n# Demo\n')
+            fs.save(release / 'release.json', {'files': fs.inventory(release)})
             with patch.object(lib, 'root', return_value=Path(name) / 'home'):
-                lib.connect([str(root / 'Vendite')], operators=str(root / 'Operatori') if (root / 'Operatori').mkdir() is None else '')
-                self.assertEqual(lib.seal('vendite', '1.0.0')['files'], 3)
+                (root / 'Operatori').mkdir()
+                lib.connect([str(root / 'Vendite')], operators=str(root / 'Operatori'))
+                self.assertEqual(lib.seal('vendite')['files'], 3)
                 with self.assertRaises(fs.KBError):
-                    lib.seal('vendite', '1.0.0')
+                    lib.seal('vendite')
                 (release / 'SOUL.md').write_text('# Vendite v1.0.0\n')
-                chosen, _, issues = lib.latest(folder / 'bots' / 'vendite')
+                chosen, _, _, issues = lib.current(folder / 'bots' / 'vendite')
                 self.assertIsNone(chosen)
                 self.assertTrue(any('Copia incompleta' in issue for issue in issues), issues)
