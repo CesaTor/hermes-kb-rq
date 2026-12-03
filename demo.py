@@ -1,47 +1,15 @@
-"""Synthetic Nextcloud fixtures. 'exchange' simulates sharing, not ACLs or remote sync."""
+"""Comandi IT sulla KB reale: modelli, cartella operatore e controllo struttura.
+
+Le due viste sono un doppione solo nei test (tests/fixtures.py, in una cartella
+temporanea): sulla KB reale ogni utente vede le cartelle che il cloud condivide.
+"""
 
 import argparse
 import shutil
 from pathlib import Path
 
-from knowledge import files as fs, library as lib, revisions as rev
-
-CLOUD = Path.home() / "Library/CloudStorage/Nextcloud-demo201.compose.itservicenet.net-Cesare"
-BOTS = {"Vendite": ("vendite", "vendite-preventivo"), "Marketing": ("marketing", "marketing-brief")}
-
-
-def area(root, title):
-    return root / title / "_azienda_"
-
-
-def seed(it, operator):
-    for root in (it, operator):
-        if not root.is_dir() or any(p.name != ".DS_Store" for p in root.iterdir()):
-            raise fs.KBError(f"La demo richiede una cartella vuota: {root}.")
-    for title, (bot, skill) in BOTS.items():
-        base = area(it, title)
-        folder = base / "bots" / bot
-        dest = folder / "skills" / skill
-        dest.mkdir(parents=True)
-        (base / "reparto.yaml").write_text(f"reparto_id: {bot}\n", encoding="utf-8")
-        (folder / "distribution.yaml").write_text(f'name: {bot}\nversion: "1.0.0"\ndescription: Bot {title} di prova\n', encoding="utf-8")
-        (folder / "SOUL.md").write_text(f"# {title}\nProfilo dimostrativo. Non usare dati reali.\n", encoding="utf-8")
-        text = "Prepara un preventivo interno in tre punti." if bot == "vendite" else "Prepara un brief interno con pubblico, obiettivo e messaggio."
-        (dest / "SKILL.md").write_text(f"---\nname: {skill}\ndescription: {text}\n---\n\n# Procedura demo\n\n{text}\nNon inviare o pubblicare nulla.\n", encoding="utf-8")
-        fs.save(folder / "release.json", {"files": fs.inventory(folder)})
-        knowledge = base / "conoscenza"
-        knowledge.mkdir()
-        (knowledge / "processo-demo.md").write_text(f"---\ntype: processo\ntitle: Processo demo {title}\n---\n\n# Processo demo\n\n{ text }\n", encoding="utf-8")
-        (base.parent / "Documenti").mkdir()
-        (base.parent / "Documenti" / "Esempio.md").write_text("# Documento di prova\n\nSolo dati fittizi.\n", encoding="utf-8")
-    for root in (it / "Operatori" / "Martina", operator / "Martina"):
-        for _, (bot, _) in BOTS.items():
-            for kind in ("skills", "gestite"):
-                (root / "storico" / bot / kind).mkdir(parents=True)
-        (root / "operatore.yaml").write_text("operatore_id: martina\n", encoding="utf-8")
-    for title in BOTS:
-        shutil.copytree(it / title, operator / title)
-    verify(it, operator)
+from knowledge import files as fs
+from knowledge import library as lib
 
 
 def departments(base):
@@ -66,24 +34,39 @@ def templates(kb):
         print(f"creato: {target}")
 
 
-def verify(it, operator, name="Martina"):
-    for base in (it, operator):
-        found = lib.bot_folders({"roots": [str(base)]})
-        assert found, "nessun bot pubblicato"
-        for path in found.values():
-            chosen, _, _, issues = lib.current(path)
-            assert chosen and not issues, issues
-    who = name.lower()
-    assert lib.operator_id(it / "Operatori" / name) == lib.operator_id(operator / name) == who
-    assert (it / "Operatori").is_dir() and not (operator / "Operatori").exists()
-    assert {p.name for p in operator.iterdir() if not p.name.startswith((".", "_"))} == set(departments(it)) | {name}
-    for bot in lib.bot_folders({"roots": [str(it)]}):
-        for base in (it / "Operatori" / name, operator / name):
-            assert all((base / "storico" / bot / stage).is_dir() for stage in ("skills", "gestite")), (bot, base)
-    print("NEXTCLOUD DEMO PASS")
+def verify(kb, operator: str | Path = ""):
+    """Check a KB tree as each user actually receives it: bots sealed, storico present."""
+    kb = Path(kb)
+    bots = lib.bot_folders({"roots": [str(kb)]})
+    if not bots:
+        raise fs.KBError(f"Nessun bot pubblicato in {kb}.")
+    for name, folder in sorted(bots.items()):
+        source, version, _, issues = lib.current(folder)
+        if not source or issues:
+            raise fs.KBError(f"{name}: release non valida ({'; '.join(issues) if issues else 'nessuna cartella'}).")
+        print(f"ok: {name} {version} · {source}")
+    if not operator:
+        print("Cartella personale non controllata: aggiungi --operator <percorso>.")
+        print("KB PASS")
+        return
+    personal = Path(operator).expanduser()
+    print(f"ok: operatore {lib.operator_id(personal)} · {personal}")
+    missing = []
+    for name in sorted(bots):
+        for stage in ("skills", "gestite"):
+            folder = personal / "storico" / name / stage
+            if folder.is_dir():
+                print(f"ok: storico {name}/{stage}")
+            else:
+                missing.append(f"{name}/{stage}")
+    for item in missing:
+        # The plugin creates it at the first revision; a grant that forbids
+        # writing there would only surface later, so name it now.
+        print(f"avviso: storico {item} non presente (nasce alla prima revisione)")
+    print(f"KB PASS{'' if not missing else ' con avvisi'}")
 
 
-def scaffold(name, kb=CLOUD / "KB", root_level=False):
+def scaffold(name, kb, root_level=False):
     """Create the operator folder with operatore.yaml and a storico for every bot."""
     base = Path(kb)
     fs.slug(name)
@@ -96,82 +79,28 @@ def scaffold(name, kb=CLOUD / "KB", root_level=False):
     for bot in lib.bot_folders({"roots": [str(p.parent) for p in departments(base).values()]}):
         for stage in ("skills", "gestite"):
             (folder / "storico" / bot / stage).mkdir(parents=True, exist_ok=True)
-    print(f"Operatori/{name} pronta: condividila con l’utente (lettura e scrittura).")
-
-
-def carry(source, target):
-    files = fs.inventory(source)
-    if target.exists():
-        if fs.inventory(target) != files:
-            raise fs.KBError(f"Copia di prova divergente: {target}. Non sovrascritta.")
-        return
-    with fs.staging(target) as stage:
-        fs.copy_files(source, stage, files)
-        if fs.inventory(stage) != files:
-            raise fs.KBError("La sorgente è cambiata durante la copia.")
-
-
-def sync_tree(source, target):
-    """Mirror a published bot the way the cloud would: replace the folder, never merge."""
-    files = fs.inventory(source)
-    staging = target.with_name(f".{target.name}.sync")
-    shutil.rmtree(staging, ignore_errors=True)
-    staging.mkdir(parents=True)
-    fs.copy_files(source, staging, files)
-    if fs.inventory(staging) != fs.inventory(source):
-        raise fs.KBError(f"Copia non riuscita: {target}.")
-    old = target.with_name(f".{target.name}.old")
-    shutil.rmtree(old, ignore_errors=True)
-    if target.exists():
-        target.rename(old)
-    staging.rename(target)
-    shutil.rmtree(old, ignore_errors=True)
-
-
-def exchange(it, operator, name="Martina"):
-    p = operator / name
-    q = it / "Operatori" / name
-    who = lib.operator_id(p)
-    if who != lib.operator_id(q) or who != name.lower():
-        raise fs.KBError(f"Le due viste di {name} non corrispondono.")
-    pairs = [(title, bot) for title, area in departments(it).items()
-             for bot in lib.bot_folders({"roots": [str(area.parent)]})]
-    for title, bot in pairs:
-        a, b = rev.history(p, bot), rev.history(q, bot)
-        lib.release(it / title / "_azienda_" / "bots" / bot, bot)
-        sync_tree(it / title / "_azienda_" / "bots" / bot, operator / title / "_azienda_" / "bots" / bot)
-        for skill in fs.directories(b / "gestite"):
-            for done in fs.directories(skill):
-                rev.valid_closure(done, "martina", bot, skill.name)
-                carry(done, a / "gestite" / skill.name / done.name)
-        for skill in fs.directories(a / "skills"):
-            closed = {v for d in rev.decisions(p, "martina", bot, skill.name) for v in d["covered"]}
-            for copy in fs.directories(skill):
-                rev.revision(copy, "martina", bot, skill.name)
-                if copy.name not in closed:
-                    carry(copy, b / "skills" / skill.name / copy.name)
-    print("Scambio demo completato. Nessun permesso Nextcloud modificato.")
+    print(f"{folder} pronta: condividila con l’utente (lettura e scrittura).")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["seed", "verify", "exchange", "scaffold", "templates"])
-    parser.add_argument("name", nargs="?", help="operatore, per scaffold/exchange/verify")
-    parser.add_argument("--kb", default=CLOUD / "KB", type=Path)
-    parser.add_argument("--it", default=CLOUD / "KB", type=Path)
-    parser.add_argument("--operator", default=CLOUD / "KB_OPERATOR", type=Path)
-    parser.add_argument("--root-level", action="store_true", help="cartella personale alla radice (vista operatore)")
+    parser.add_argument("action", choices=["templates", "verify", "scaffold"])
+    parser.add_argument("name", nargs="?", help="operatore, per scaffold")
+    parser.add_argument("--kb", type=Path, required=True,
+                        help="KB come la vede questo utente (IT: il contenitore dei reparti)")
+    parser.add_argument("--operator", default="", help="cartella personale da controllare (verify)")
+    parser.add_argument("--root-level", action="store_true",
+                        help="cartella personale alla radice della condivisione (scaffold)")
     args = parser.parse_args()
-    name = args.name or "Martina"
-    if args.action == "templates":
-        templates(args.kb)
-    elif args.action == "scaffold":
-        if not args.name:
-            parser.error("scaffold richiede il nome dell’operatore")
-        scaffold(args.name, args.kb, args.root_level)
-    elif args.action == "seed":
-        seed(args.it, args.operator)
-    elif args.action == "verify":
-        verify(args.it, args.operator, name)
-    else:
-        exchange(args.it, args.operator, name)
+    try:
+        if args.action == "templates":
+            templates(args.kb)
+        elif args.action == "scaffold":
+            if not args.name:
+                parser.error("scaffold richiede il nome dell’operatore")
+            scaffold(args.name, args.kb, args.root_level)
+        else:
+            verify(args.kb, args.operator)
+    except fs.KBError as exc:
+        print(f"errore: {exc}")
+        raise SystemExit(1) from None

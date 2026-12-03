@@ -2,3 +2,6 @@ __pycache__/
 .pytest_cache/
 *.pyc
 .ruff_cache/
+
+# Runbook e note locali (nomi, host e id di condivisione reali)
+docs/DEMO-3-UTENTI.md

@@ -85,7 +85,10 @@ function Settings({ ctx, startup }) {
     h('p', { role: 'status', className: subtle, children: busy ? `${busy}…` : state?.checking ? 'Controllo dei bot in corso…' : '' }),
     (error || state?.error) && h('p', { role: 'alert', className: 'break-words text-sm text-[var(--ui-text-primary)]', children: error || state.error }),
     Boolean(state?.results?.length) && h('ul', { className: stack, 'aria-label': 'Ultimo controllo', children: state.results.map(row =>
-      jsxs('li', { className: 'break-words text-sm', children: [h('strong', { children: row.bot }), ` — ${row.status}${row.version ? ` (${row.version})` : ''}`, (row.error || row.storage_warning) && h('p', { className: subtle, children: row.error || row.storage_warning }), ...((row.warnings || []).map((w, i) => h('p', { className: subtle, children: w }, i)))] }, row.bot)) }),
+      jsxs('li', { className: 'break-words text-sm', children: [h('strong', { children: row.bot }), ` — ${row.status}${row.version ? ` (${row.version})` : ''}`,
+        (row.error || row.storage_warning) && h('p', { className: subtle, children: row.error || row.storage_warning }),
+        ...((row.variants || []).map(v => h('p', { className: subtle, children: `${v.skill} · variante su base ${v.base || '?'}${v.revision ? ` · revisione ${v.revision.slice(0, 8)}` : ''} · ${v.pending ? 'in attesa di revisione IT' : 'gestita'}` }, v.skill))),
+        ...((row.warnings || []).map((w, i) => h('p', { className: subtle, children: w }, i)))] }, row.bot)) }),
     items && jsxs('section', { className: stack, 'aria-label': 'Proposte IT', children: [
       h('h2', { className: 'text-base font-semibold', children: 'Proposte da gestire' }),
       ...items.warnings.map((w, i) => h('p', { className: subtle, children: w }, `warning-${i}`)),

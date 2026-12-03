@@ -10,7 +10,7 @@ from pathlib import Path
 PROJECT = Path(__file__).resolve().parents[1]
 HERMES = Path(os.environ.get('HERMES_CHECKOUT', Path.home() / '.hermes/hermes-agent')).resolve()
 sys.path.insert(0, str(PROJECT))
-import demo  # noqa: E402
+import fixtures
 
 
 def render(folder):
@@ -30,6 +30,7 @@ def render(folder):
     (folder / 'render.mjs').write_text('''
 import React from 'react'
 import { renderToString } from 'react-dom/server'
+import { writeFileSync } from 'node:fs'
 import plugin from './plugin.mjs'
 let page = null
 const ctx = { registerSettingsPage: p => { page = p }, register: () => {}, files: { requestFolder: async () => ({ ok: false }) },
@@ -39,6 +40,10 @@ if (plugin.id !== 'hermes-kb' || !page) throw new Error('registration')
 const html = renderToString(React.createElement(page.render().type, { ctx, startup: Promise.resolve() }))
 for (const text of ['Cartelle aziendali', 'Cartella personale', 'Controlla ora', 'Salva collegamento']) {
   if (!html.includes(text)) throw new Error('missing ' + text)
+}
+if (process.env.KB_RENDER_HTML) {
+  writeFileSync(process.env.KB_RENDER_HTML, '<!doctype html><meta charset="utf-8"><title>Hermes KB</title><body>' + html)
+  console.log('HTML: ' + process.env.KB_RENDER_HTML)
 }
 console.log('DESKTOP RENDER PASS')
 ''')
@@ -50,10 +55,10 @@ console.log('DESKTOP RENDER PASS')
 def main():
     with tempfile.TemporaryDirectory(prefix='hermes-kb-native-') as name:
         root = Path(name).resolve()
-        it, operator = root / 'KB', root / 'KB_OPERATOR'
+        it, operator = root / 'KB', root / 'operatore'
         it.mkdir()
         operator.mkdir()
-        demo.seed(it, operator)
+        fixtures.seed(it, operator)
         home = root / 'user' / '.hermes'
         (home / 'plugins').mkdir(parents=True)
         (home / 'plugins/hermes-kb').symlink_to(PROJECT, target_is_directory=True)
@@ -110,16 +115,18 @@ print('NATIVE HOOK PASS')
 ''', h=bot)
         assert 'NATIVE HOOK PASS' in output, output
         from unittest.mock import patch
-        from knowledge import library as lib, revisions as rev
+
+        from knowledge import library as lib
+        from knowledge import revisions as rev
         with patch.object(lib, 'root', return_value=root / 'admin'):
-            demo.exchange(it, operator)
+            fixtures.exchange(it, operator)
             lib.connect([str(it)], operators=str(it / 'Operatori'))
             [row] = rev.proposals()['proposals']
             args = row['operator'], row['bot'], row['skill'], row['revision']
             review = rev.review(*args)
             assert 'Preventivo aggiornato' in review['files'][0]['diff']
             assert rev.close(*args, review['version'], review['digest'], review['official_digest'], True)['version'] == '1.0.1'
-        demo.exchange(it, operator)
+        fixtures.exchange(it, operator)
         (bot / 'memories').mkdir(exist_ok=True)
         (bot / 'memories/MEMORY.md').write_text('memoria preservata')
         result = json.loads(cli('kb', 'check'))['results']

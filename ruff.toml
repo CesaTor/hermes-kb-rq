@@ -1,0 +1,15 @@
+target-version = "py310"
+line-length = 160
+
+[lint]
+select = ["E", "F", "I", "W", "B", "SIM", "RUF"]
+ignore = [
+  # The plugin directory name is the distribution id and Hermes loads it as such.
+  "N999",
+  # User-facing strings are Italian: the typographic apostrophe is correct.
+  "RUF001",
+]
+
+[lint.per-file-ignores]
+# The fixture adds the repository root to sys.path before importing the package.
+"tests/*" = ["E402"]

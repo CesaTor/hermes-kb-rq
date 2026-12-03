@@ -24,7 +24,7 @@ KB/
 │   ├── _azienda_/
 │   │   ├── bots/vendite/                  Profilo operativo e skill certificate
 │   │   └── conoscenza/                    Schede OKF del reparto
-│   └── …                                 Documenti di lavoro
+│   └── …                                 Contenuto del reparto (non nostro)
 ├── Marketing/…
 └── Operatori/Martina/
     └── storico/

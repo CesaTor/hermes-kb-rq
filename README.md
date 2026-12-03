@@ -2,7 +2,7 @@
 
 Distribuisce i bot aziendali per reparto in Hermes ufficiale e raccoglie, per la revisione IT, le modifiche fatte alle skill.
 
-Requisiti e decisioni: [PRD](PRD.md) e [specifica tecnica](SPECIFICA.md). Per aggiungere un utente: [procedura IT](docs/IT-AGGIUNGERE-UTENTE.md). La delega ai capi reparto è rinviata: [add-on v2](LATER-ADDON-v2-CAPIREPARTO.md).
+Requisiti e decisioni: [PRD](PRD.md), [specifica tecnica](SPECIFICA.md), [architettura delle cartelle](SPEC-ARCHITETTURA-CARTELLE.md) e [decisioni di implementazione](DECISIONI.md). Per aggiungere un utente: [procedura IT](docs/IT-AGGIUNGERE-UTENTE.md). La delega ai capi reparto è rinviata: [add-on v2](LATER-ADDON-v2-CAPIREPARTO.md).
 
 ## Come funziona
 
@@ -51,33 +51,28 @@ In Hermes Desktop: Impostazioni → Plugin → Hermes KB.
 ```sh
 python3 demo.py templates                # copia _copy e Operatori/_copy nella KB
 cp -R templates/esempio-sviluppo "…/KB/Sviluppo"
-python3 demo.py scaffold cesatest        # operatore.yaml + storico per ogni bot
+python3 demo.py scaffold <nome> --kb "…/KB"   # operatore.yaml + storico per ogni bot
 hermes kb seal sviluppo
 ```
 
-## Demo con le due viste
+## Controllare la KB collegata
 
-`demo.py seed` riempie due cartelle vuote: la vista IT e la vista di Martina. `exchange` simula la sincronizzazione fra le due (non modifica permessi Nextcloud).
+Non serve una seconda cartella: si controlla l’albero che questo utente vede davvero, con i permessi che ha.
 
 ```sh
-python3 demo.py seed          # usa KB e KB_OPERATOR nella CloudStorage Nextcloud
-python3 demo.py verify        # controlla la struttura attesa
+python3 demo.py verify --kb "…/KB"                                      # bot dei reparti
+python3 demo.py verify --kb "…/KB" --operator "…/Operatori/<nome>"     # anche lo storico
 ```
 
-Vista IT:
+Stampa una riga per bot con versione e cartella usata, poi `KB PASS`; si ferma con un messaggio esplicito se un bot non è sigillato, se la release è incompleta o se manca uno storico.
+
+Le due viste separate (IT e operatore) restano solo come doppione di prova in `tests/fixtures.py`, dentro una cartella temporanea: servono ai test per simulare quello che l’operatore riceve da una condivisione. Non creano cartelle nel cloud e non toccano i permessi.
+
+L’utente collega una condivisione per reparto più il proprio spazio personale; l’IT collega le condivisioni operative più il contenitore degli storici.
 
 ```sh
-hermes kb connect --root "$HOME/Library/CloudStorage/Nextcloud-demo201.compose.itservicenet.net-Cesare/KB/Vendite" \
-                  --root "$HOME/Library/CloudStorage/Nextcloud-demo201.compose.itservicenet.net-Cesare/KB/Marketing" \
-                  --operators "$HOME/Library/CloudStorage/Nextcloud-demo201.compose.itservicenet.net-Cesare/KB/Operatori"
-hermes kb check
-```
-
-Vista di Martina, su un’altra installazione Hermes (o un’altra macchina):
-
-```sh
-hermes kb connect --root "…/KB_OPERATOR/Vendite" --root "…/KB_OPERATOR/Marketing" \
-                  --personal "…/KB_OPERATOR/Martina"
+hermes kb connect --root "…/Vendite" --root "…/Marketing" --personal "…/Operatori/<nome>"
+hermes kb connect --root "…/KB/Sviluppo" --operators "…/KB/Operatori"     # IT
 hermes kb check
 ```
 
@@ -85,23 +80,44 @@ Ogni bot creato dopo ReQurv Bridge nasce senza provider: il plugin copia dal pro
 
 Per pubblicare a mano: modificare `distribution.yaml`, `SOUL.md` e `skills/` nella cartella del bot, aumentare la versione, poi `hermes kb seal <bot>` per validarla e riscrivere le impronte. Se non cambi la versione, `seal` rifiuta contenuti diversi.
 
+## Stati del controllo
+
+Ogni voce di `hermes kb status` ha uno di questi stati; `variants` elenca le skill in cui il bot sta usando una copia personale invece della certificata.
+
+| Stato | Significato |
+|---|---|
+| `installato` | profilo creato ora da questa release |
+| `reinstallato` | il profilo era stato cancellato da Hermes ed è ancora offerto: ricreato da zero, chat e memoria non tornano |
+| `aggiornato` | versione successiva applicata; configurazione, chat, memoria e varianti pendenti conservate |
+| `allineato` | versione e contenuti già corretti |
+| `in uso` | un turno era aperto: l’allineamento è rinviato al controllo successivo, il bot non è in errore e la chat non si ferma |
+| `sorgente non pronta` | il pacchetto non è valido o completo: il messaggio nomina i file che mancano, avanzano o sono cambiati |
+| `non applicato` | l’applicazione è fallita: `error` riporta la causa; finché `install.json` esiste il bot non accetta turni e il messaggio in chat dice perché |
+| `non offerto; conservato` | il bot non è più nel catalogo: il profilo resta, decide l’utente |
+
+`variants` compare solo sui computer degli operatori: per ogni skill con una copia locale riporta `skill`, `base` (versione certificata di partenza), `revision` e `pending` (`true` finché l’IT non l’ha archiviata). Serve a rispondere alla prima domanda di ogni supporto: «sto usando la procedura nuova?».
+
 ## Revisione IT
 
-In Impostazioni → Hermes KB premere **Leggi proposte IT**, scegliere la proposta, confrontare i file e confermare. `Pubblica e archivia` crea la versione successiva (patch) e pubblica; `Archivia senza pubblicare` chiude la proposta lasciando intatta la versione ufficiale. Dopo `python3 demo.py exchange` il bot di Martina si riallinea al controllo successivo.
+In Impostazioni → Hermes KB premere **Leggi proposte IT**, scegliere la proposta, confrontare i file e confermare. `Pubblica e archivia` crea la versione successiva (patch) e pubblica; `Archivia senza pubblicare` chiude la proposta lasciando intatta la versione ufficiale. Quando la condivisione si è sincronizzata, il bot dell’operatore si riallinea al controllo successivo.
 
 ## Verifica
 
 ```sh
 python3 -m unittest discover -s tests -v        # logica e contratto del backend Desktop
 python3 tests/native.py                         # plugin, CLI, hook e rendering su Hermes reale
-python3 demo.py verify
+python3 demo.py verify --kb "…/KB"              # struttura della KB come la vede questo utente
 ```
+
+Il render della pagina Desktop è senza SDK vero (Button e Input sono sostituiti da `<button>`/`<input>`): per vedere il markup che il test controlla, `KB_RENDER_HTML=/tmp/pagina.html python3 tests/native.py` oppure `KB_RENDER_HTML=./pagina.html python3 tests/native.py`, poi aprire il file. La pagina reale sta in Hermes Desktop → Impostazioni → Plugin → Hermes KB.
+
+I test hanno bisogno di `ruamel.yaml`, che è una dipendenza di Hermes: con un `python3` di sistema falliscono all’import. Usare l’interprete di Hermes oppure `uv run --no-project --with ruamel.yaml python -m unittest discover -s tests -v`.
 
 `tests/native.py` richiede il checkout di Hermes (`$HERMES_CHECKOUT`, default `~/.hermes/hermes-agent`) e usa solo home temporanee.
 
 ## Limiti noti
 
-- **Mai verificato:** Desktop con finestra reale, Windows, ACL Nextcloud con account separati. Le prove native usano un solo account e simulano il passaggio fra le viste.
+- **Mai verificato:** Desktop con finestra reale, Windows, ACL Nextcloud con account separati. Le prove native usano un solo account: il lato operatore è un doppione in cartella temporanea (`tests/fixtures.py`), non una condivisione reale.
 - Il controllo dei bot è **asincrono**: parte da Desktop e il pulsante mostra «Controllo dei bot in corso…». Un bot con turno aperto viene lasciato per il controllo successivo, senza interrompere la chat.
 - Il bot non scrive nella conoscenza OKF. L’IT la modifica a mano o con un bot IT.
 - Chat, memoria e credenziali restano nel profilo Hermes.

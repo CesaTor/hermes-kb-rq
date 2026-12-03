@@ -88,7 +88,10 @@ hermes kb check
 - Se compare un file «non disponibile» o «non ancora scaricato», l’utente deve rendere la cartella
   **disponibile offline** nel client cloud (Nextcloud: «Rendi disponibile offline» o disattiva i file
   virtuali; Drive: «Disponibile offline»). Aspetta e ripeti `hermes kb check`.
-- Un bot `non applicato` riporta il motivo: leggilo, non aggirarlo.
+- Un bot `in uso` aveva un turno aperto: l'allineamento è rinviato al controllo successivo, non è
+  un guasto e non va forzato.
+- Un bot `non applicato` riporta il motivo, e se il pacchetto è incoerente il messaggio nomina i
+  file: leggilo, non aggirarlo.
 - Un bot `non offerto; conservato` non è più nel catalogo: resta installato, decide l’utente.
 - Un bot `reinstallato` era stato cancellato da Hermes ed è ancora offerto: torna come nuovo, senza
   le sue chat e la sua memoria.

@@ -1,4 +1,5 @@
 import importlib.util
+import re
 import shutil
 import sys
 import tempfile
@@ -6,8 +7,13 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import fixtures
+
 import demo
-from knowledge import files as fs, library as lib, revisions as rev
+from knowledge import files as fs
+from knowledge import library as lib
+from knowledge import revisions as rev
 
 
 class Workflow(unittest.TestCase):
@@ -16,13 +22,13 @@ class Workflow(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         folder = Path(self.temp.name)
         self.it = folder / 'KB'
-        self.operator = folder / 'KB_OPERATOR'
+        self.operator = folder / 'operatore'
         self.local = folder / 'local'
         self.admin = folder / 'admin'
         self.it.mkdir()
         self.operator.mkdir()
         with patch('builtins.print'):
-            demo.seed(self.it, self.operator)
+            fixtures.seed(self.it, self.operator)
         self.personal = self.operator / 'Martina'
         self.bot = 'vendite'
         self.skill = 'vendite-preventivo'
@@ -50,7 +56,7 @@ class Workflow(unittest.TestCase):
 
     def exchange(self):
         with patch('builtins.print'):
-            demo.exchange(self.it, self.operator)
+            fixtures.exchange(self.it, self.operator)
 
     def confirm(self, ident, publish=False):
         with self.as_it():
@@ -111,9 +117,8 @@ class Workflow(unittest.TestCase):
         dest = rev.active(self.bot, self.skill)
         dest.mkdir(parents=True)
         (dest / 'SKILL.md').write_text('---\nname: nuova-skill\ndescription: Di prova\n---\n# Skill nuova\n')
-        with patch.object(rev, 'deliver', side_effect=OSError('offline')):
-            with self.assertRaises(OSError):
-                rev.capture(self.cfg, self.bot, self.skill, self.st)
+        with patch.object(rev, 'deliver', side_effect=OSError('offline')), self.assertRaises(OSError):
+            rev.capture(self.cfg, self.bot, self.skill, self.st)
         ident = rev.heads(self.bot)[self.skill]
         rev.flush(self.cfg, self.bot, self.st)
         self.exchange()
@@ -153,6 +158,83 @@ class Workflow(unittest.TestCase):
         with fs.lock(path):
             pass
 
+    def publish(self, text):
+        """IT publishes and seals a new version in its own view, then the cloud syncs it."""
+        published = self.it / 'Vendite' / '_azienda_' / 'bots' / self.bot
+        manifest = published / 'distribution.yaml'
+        manifest.write_text(manifest.read_text().replace('1.0.0', '1.0.1'))
+        (published / 'skills' / self.skill / 'SKILL.md').write_text(
+            f'---\nname: {self.skill}\ndescription: Di prova\n---\n\n# Preventivo\n\n{text}\n')
+        with self.as_it():
+            lib.connect([str(self.it)], operators=str(self.it / 'Operatori'))
+            lib.seal(self.bot)
+            _, version, contents, issues = lib.current(published)
+        self.assertFalse(issues, issues)
+        fixtures.sync_tree(published, self.folder)
+        return {'version': version, 'files': contents}
+
+    def provision(self, release):
+        lib.profile(self.bot).mkdir(parents=True, exist_ok=True)
+        with patch.object(lib, 'run'), patch.object(lib, 'seed_model'):
+            return lib.provision(self.bot, self.folder, release['files'])
+
+    def test_an_abandoned_preparation_does_not_hide_a_release(self):
+        # skills.write_approval can leave `active` identical to the outgoing official.
+        rev.prepare(self.bot, self.skill, self.st)
+        self.assertTrue(rev.active(self.bot, self.skill).is_dir())
+        self.assertEqual(self.provision(self.publish('Istruzioni nuove.')), 'aggiornato')
+        self.assertFalse(rev.active(self.bot, self.skill).exists())
+        self.assertEqual(lib.managed(self.bot)['version'], '1.0.1')
+
+    def test_a_real_variant_survives_a_release(self):
+        self.edit('Modifica vera.')
+        self.assertEqual(self.provision(self.publish('Istruzioni nuove.')), 'aggiornato')
+        self.assertTrue(rev.active(self.bot, self.skill).is_dir())
+
+    def test_a_busy_bot_is_not_a_blocked_bot(self):
+        lock = fs.acquire(lib.store(self.bot) / 'turn.lock')
+        self.assertIsNotNone(lock)
+        if lock is not None:
+            self.addCleanup(lock.close)
+        self.assertIsNone(fs.acquire(lib.store(self.bot) / 'turn.lock'))
+        self.assertEqual(lib.turn_block(self.bot), '')
+        fs.save(lib.store(self.bot) / 'install.json', {'version': '1.0.0', 'error': 'cartella non disponibile'})
+        self.assertIn('cartella non disponibile', lib.turn_block(self.bot))
+
+    def test_the_alignment_waits_for_an_open_turn(self):
+        lock = fs.acquire(lib.store(self.bot) / 'turn.lock')
+        self.assertIsNotNone(lock)
+        if lock is not None:
+            self.addCleanup(lock.close)
+        with patch.object(lib, 'run'), patch.object(lib, 'seed_model'):
+            rows = lib.reconcile()['results']
+        row = next(r for r in rows if r['bot'] == self.bot)
+        self.assertEqual(row['status'], 'in uso')
+        self.assertTrue(row['warnings'])
+        self.assertEqual(lib.managed(self.bot)['version'], '1.0.0')
+
+    def test_cloud_metadata_is_not_part_of_the_package(self):
+        (self.folder / 'desktop.ini').write_text('x')
+        (self.folder / 'skills' / self.skill / '._SKILL.md').write_text('x')
+        chosen, version, _, issues = lib.current(self.folder)
+        self.assertTrue(chosen, issues)
+        self.assertEqual(version, '1.0.0')
+
+    def test_an_unexpected_file_is_named(self):
+        (self.folder / 'skills' / self.skill / 'extra.md').write_text('x')
+        chosen, _, _, issues = lib.current(self.folder)
+        self.assertIsNone(chosen)
+        self.assertTrue(any('extra.md' in issue for issue in issues), issues)
+
+    def test_status_reports_the_variant_in_use(self):
+        ident = self.edit('Testo nuovo.')
+        self.assertEqual(rev.variants(self.cfg, self.bot, self.st),
+                         [{'skill': self.skill, 'revision': ident, 'base': '1.0.0', 'pending': True}])
+        self.exchange()
+        self.confirm(ident)
+        self.exchange()
+        self.assertFalse(rev.variants(self.cfg, self.bot, self.st)[0]['pending'])
+
     def test_dashboard_contract(self):
         import fastapi
         from fastapi.testclient import TestClient
@@ -167,6 +249,23 @@ class Workflow(unittest.TestCase):
             self.assertEqual(client.get('/state').json()['connection']['operator'], 'martina')
             self.assertEqual(client.get('/proposals').status_code, 400)
             self.assertEqual(client.post('/close', json={}).status_code, 422)
+
+
+class Documentation(unittest.TestCase):
+    STATUSES = ('allineato', 'installato', 'aggiornato', 'reinstallato', 'in uso',
+                'non applicato', 'sorgente non pronta', 'non offerto; conservato')
+
+    def root(self):
+        return Path(__file__).resolve().parents[1]
+
+    def test_every_status_is_documented(self):
+        readme = (self.root() / 'README.md').read_text(encoding='utf-8')
+        self.assertEqual([s for s in self.STATUSES if f'`{s}`' not in readme], [])
+
+    def test_the_code_reports_no_other_status(self):
+        source = (self.root() / 'knowledge/library.py').read_text(encoding='utf-8')
+        used = set(re.findall(r'status="([^"]+)"', source))
+        self.assertLessEqual(used, set(self.STATUSES), sorted(used - set(self.STATUSES)))
 
 
 class Sealing(unittest.TestCase):

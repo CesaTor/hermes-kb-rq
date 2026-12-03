@@ -28,7 +28,7 @@ KB/                                              Vista IT
 │   │   ├── reparto.yaml                         ID del reparto, non lista dei bot
 │   │   ├── bots/vendite/releases/1.2.0/          Distribuzione Hermes e manifesto di completezza
 │   │   └── conoscenza/                          Schede OKF del reparto
-│   └── …                                        Documenti di lavoro
+│   └── …                                        Contenuto del reparto (non nostro)
 ├── Marketing/…
 ├── _copy/                                        Modello di reparto (ignorato dal plugin)
 │   ├── reparto.yaml
@@ -52,7 +52,7 @@ Vista Martina
 | Risorsa | Operatore | IT |
 |---|---|---|
 | `_azienda_/bots/` e `conoscenza/` | Lettura dei reparti autorizzati | Lettura/scrittura su tutti i reparti |
-| Documenti di lavoro | Secondo le ACL aziendali | Secondo le ACL aziendali |
+| Contenuto del reparto | Secondo le ACL aziendali | Secondo le ACL aziendali |
 | `storico/<bot>/skills/` | Deposita le proprie copie | Legge e può spostare le copie in archivio |
 | `storico/<bot>/gestite/` | Legge il proprio archivio, non lo modifica | Scrive in tutti gli archivi |
 

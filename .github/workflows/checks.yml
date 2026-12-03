@@ -1,0 +1,25 @@
+name: checks
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # hashlib.file_digest, used to fingerprint packages, needs 3.11.
+        python: ["3.11", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Dipendenze di prova
+        run: pip install "ruamel.yaml==0.18.16" fastapi httpx ruff
+      - name: Lint
+        run: ruff check .
+      - name: Test
+        run: python -m unittest discover -s tests -v

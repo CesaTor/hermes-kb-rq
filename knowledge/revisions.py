@@ -6,7 +6,8 @@ import shutil
 import uuid
 from pathlib import Path
 
-from . import files as fs, library as lib
+from . import files as fs
+from . import library as lib
 
 
 def history(personal, bot):
@@ -179,6 +180,32 @@ def flush(cfg, bot, st):
         raise fs.KBError(errors[0])
 
 
+def variants(cfg, bot, st):
+    """What the operator is really running, on top of the certified set.
+
+    `pending` means the latest revision is not covered by a closure yet: the bot
+    is still on the personal copy while status may say the version is aligned.
+    """
+    rows = []
+    personal, operator = cfg.get("personal", ""), cfg.get("operator", "")
+    archive = cfg.get("archive") or personal
+    known = heads(bot)
+    for folder in fs.directories(lib.store(bot) / "active"):
+        head, base, pending = known.get(folder.name, ""), "", True
+        if head:
+            try:
+                base = revision(journal(bot, folder.name, head), operator, bot, folder.name).get("base", "")
+            except lib.FAILURES:
+                base = ""
+        if personal and operator:
+            try:
+                pending = head not in {v for d in decisions(archive, operator, bot, folder.name) for v in d["covered"]}
+            except lib.FAILURES:
+                pending = True
+        rows.append({"skill": folder.name, "revision": head, "base": base, "pending": pending})
+    return sorted(rows, key=lambda row: row["skill"])
+
+
 def prepared(bot):
     directory = lib.store(bot) / "prepared"
     return {p.stem for p in directory.glob("*.json")}
@@ -188,8 +215,12 @@ def clean_prepared(bot):
     for name in prepared(bot):
         marker = lib.store(bot) / "prepared" / f"{name}.json"
         path = active(bot, name)
-        if path.is_dir() and lib.skill_files(path) == fs.read(marker)["files"]:
-            shutil.rmtree(path)
+        try:
+            if path.is_dir() and lib.skill_files(path) == fs.read(marker)["files"]:
+                shutil.rmtree(path)
+        except lib.FAILURES:
+            # A malformed copy is not a preparation to discard; keep it for the IT.
+            continue
         marker.unlink(missing_ok=True)
 
 

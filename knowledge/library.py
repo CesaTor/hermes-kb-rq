@@ -1,8 +1,10 @@
 """Discover releases from actual shares; let Hermes install and update profiles."""
 
+import contextlib
 import json
 import logging
 import os
+import shutil
 import subprocess
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -49,19 +51,22 @@ def roots(paths):
 
 
 def departments(paths):
+    """Reparti sotto queste radici, nel layout attuale o in quello canonico.
+
+    Attuale: ``<radice>/<Reparto>/_azienda_/reparto.yaml``. Canonico:
+    ``<radice>/<Reparto>/reparto.yaml``. In entrambi il marcatore decide, mai il nome.
+    """
     result = {}
     for path in map(Path, paths):
         if not path.is_dir():
             raise fs.KBError(f"Condivisione non disponibile: {path}.")
-        try:
-            top = fs.child(path, "_azienda_")
-        except OSError:
-            raise fs.KBError(f"Condivisione non disponibile: {path}.") from None
-        candidates = [path] if top.is_dir() else fs.directories(path)
+        candidates = [path, *fs.directories(path)]
         for folder in candidates:
             try:
                 area = fs.child(folder, "_azienda_")
                 marker = fs.child(area, "reparto.yaml")
+                if not marker.is_file():
+                    area, marker = folder, fs.child(folder, "reparto.yaml")
             except OSError:
                 continue  # an unreadable placeholder is not a department
 
@@ -108,7 +113,8 @@ def connect(paths, personal="", archive="", operators=""):
         raise fs.KBError("Il contenitore Operatori non è una condivisione di reparto.")
     bot_folders(cfg)
     previous = connection()
-    if previous and tuple(previous.get(k) for k in ("operator", "operators")) != tuple(cfg.get(k) for k in ("operator", "operators")) and any(data_dir().glob("bots/*/profile.json")):
+    same_account = tuple(previous.get(k) for k in ("operator", "operators")) == tuple(cfg.get(k) for k in ("operator", "operators"))
+    if previous and not same_account and any(data_dir().glob("bots/*/profile.json")):
         raise fs.KBError("Usa un’installazione Hermes separata per cambiare utenza: ci sono bot già associati.")
     with fs.lock(data_dir() / "check.lock"):
         fs.save(data_dir() / "connection.json", cfg)
@@ -235,6 +241,47 @@ def run(*args, selected=None):
     return p.stdout
 
 
+def discard_masked(bot, previous):
+    """Drop prepared copies identical to the outgoing official.
+
+    With skills.write_approval a preparation can be abandoned unedited: the copy
+    in `active` would then win over the new certified version on every later
+    release, and only a successful check could ever reveal it. Comparing with the
+    official being replaced is the only point where this cannot be missed.
+    """
+    if not previous:
+        return
+    for folder in fs.directories(store(bot) / "active"):
+        source = fs.child(official(bot, previous), folder.name)
+        if not source.is_dir():
+            continue
+        try:
+            same = fs.inventory(folder) == fs.inventory(source)
+        except FAILURES:
+            continue
+        if same:
+            shutil.rmtree(folder)
+            (store(bot) / "prepared" / f"{folder.name}.json").unlink(missing_ok=True)
+
+
+def turn_block(bot):
+    """The reason a turn cannot start on this bot, or '' when it can.
+
+    An unfinished alignment is the only blocking state: a bot busy with another
+    turn is not, or a second chat or a delegated child would inherit an error
+    message that has nothing to do with what is happening.
+    """
+    pending = store(bot) / "install.json"
+    if not pending.is_file():
+        return ""
+    try:
+        reason = fs.read(pending).get("error", "")
+    except FAILURES:
+        reason = ""
+    cause = f" Causa: {reason}." if isinstance(reason, str) and reason.strip() else ""
+    return f"Allineamento del bot non completato.{cause} Riprova dopo «Controlla ora»."
+
+
 def check_profile(bot, st):
     """Refuse to touch a profile we did not install; our own unfinished install may continue."""
     home = profile(bot)
@@ -268,29 +315,35 @@ def provision(bot, source, contents):
             (stage / "skills").mkdir(exist_ok=True)
     if fs.inventory(cache) != contents:
         raise fs.KBError("Cache non corrispondente alla release: allineamento sospeso.")
+    discard_masked(bot, st)
     fs.save(pending, {"version": ver})
-    native.mkdir(parents=True, exist_ok=True)
-    for name in ("distribution.yaml", "SOUL.md"):
-        with NamedTemporaryFile(dir=native, delete=False) as fp:
-            tmp = Path(fp.name)
-            fp.write((cache / name).read_bytes())
-        try:
-            tmp.replace(native / name)
-        finally:
-            tmp.unlink(missing_ok=True)
-    installed_before = home.is_dir()
-    run("profile", "update", bot, "--yes") if installed_before else run("profile", "install", str(native), "--name", bot, "--yes")
-    (dest / "active").mkdir(exist_ok=True)
-    for key, value in (("skills.create_dir", str(dest / "active")),
-                       ("skills.external_dirs", json.dumps([str(cache / "skills")])),
-                       ("skills.project_discovery", "false"),
-                       ("skills.guard_agent_created", "true")):
-        run("config", "set", key, value, selected=bot)
-    if not installed_before:
-        run("skills", "opt-out", selected=bot)
-        enroll(bot)
-    seed_model(bot)
-    fs.save(dest / "profile.json", {"version": ver, "files": contents})
+    try:
+        native.mkdir(parents=True, exist_ok=True)
+        for name in ("distribution.yaml", "SOUL.md"):
+            with NamedTemporaryFile(dir=native, delete=False) as fp:
+                tmp = Path(fp.name)
+                fp.write((cache / name).read_bytes())
+            try:
+                tmp.replace(native / name)
+            finally:
+                tmp.unlink(missing_ok=True)
+        installed_before = home.is_dir()
+        run("profile", "update", bot, "--yes") if installed_before else run("profile", "install", str(native), "--name", bot, "--yes")
+        (dest / "active").mkdir(exist_ok=True)
+        for key, value in (("skills.create_dir", str(dest / "active")),
+                           ("skills.external_dirs", json.dumps([str(cache / "skills")])),
+                           ("skills.project_discovery", "false"),
+                           ("skills.guard_agent_created", "true")):
+            run("config", "set", key, value, selected=bot)
+        if not installed_before:
+            run("skills", "opt-out", selected=bot)
+            enroll(bot)
+        seed_model(bot)
+        fs.save(dest / "profile.json", {"version": ver, "files": contents})
+    except FAILURES as exc:
+        # Keep the bot blocked but tell why: an operator cannot read a log.
+        fs.save(pending, {"version": ver, "error": str(exc)[-800:]})
+        raise
     pending.unlink(missing_ok=True)
     if installed_before:
         return "aggiornato"
@@ -321,7 +374,7 @@ def _env_names(provider):
         from providers import get_provider_profile
         names = tuple(getattr(get_provider_profile(provider.split(":", 1)[-1]), "env_vars", ()) or ())
         return names
-    except Exception:  # noqa: BLE001 - an unknown provider simply takes no env copy
+    except Exception:
         return ()
 
 
@@ -376,10 +429,8 @@ def seed_model(bot):
         target = profile(bot) / "plugins" / "model-providers" / named
         target.parent.mkdir(parents=True, exist_ok=True)
         if not target.exists():
-            try:
+            with contextlib.suppress(OSError):
                 target.symlink_to(origin, target_is_directory=True)
-            except OSError:
-                pass
 
 
 def enroll(bot):
@@ -426,29 +477,37 @@ def reconcile():
                 result.append({"bot": marker.parent.name, "status": "non offerto; conservato"})
         for bot, folder in sorted(catalog.items()):
             row = {"bot": bot}
+            running = fs.acquire(store(bot) / "turn.lock")
+            if running is None:
+                # A turn is open: the alignment waits, the bot is not in error.
+                row.update(status="in uso", warnings=["Bot in uso: allineamento rinviato al prossimo controllo."])
+                result.append(row)
+                continue
             try:
-                with fs.lock(store(bot) / "turn.lock"):
-                    before = managed(bot)
-                    check_profile(bot, before)
-                    if before and cfg.get("operator") and profile(bot).is_dir() and not (store(bot) / "install.json").exists():
+                before = managed(bot)
+                check_profile(bot, before)
+                if before and cfg.get("operator") and profile(bot).is_dir() and not (store(bot) / "install.json").exists():
+                    try:
+                        revisions.flush(cfg, bot, before)
+                    except FAILURES as exc:
+                        row["storage_warning"] = str(exc)
+                src, _version, contents, warnings = current(folder)
+                status = provision(bot, src, contents) if src else "sorgente non pronta"
+                row.update(status=status, warnings=warnings)
+                st = managed(bot)
+                if st:
+                    if cfg.get("operator") and profile(bot).is_dir():
                         try:
-                            revisions.flush(cfg, bot, before)
+                            revisions.flush(cfg, bot, st)
+                            row.pop("storage_warning", None)
                         except FAILURES as exc:
                             row["storage_warning"] = str(exc)
-                    src, version, contents, warnings = current(folder)
-                    status = provision(bot, src, contents) if src else "sorgente non pronta"
-                    row.update(status=status, warnings=warnings)
-                    st = managed(bot)
-                    if st:
-                        if cfg.get("operator") and profile(bot).is_dir():
-                            try:
-                                revisions.flush(cfg, bot, st)
-                                row.pop("storage_warning", None)
-                            except FAILURES as exc:
-                                row["storage_warning"] = str(exc)
-                        row["version"] = st["version"]
+                    row["version"] = st["version"]
+                    row["variants"] = revisions.variants(cfg, bot, st)
             except FAILURES as exc:
                 row.update(status="non applicato", error=str(exc))
+            finally:
+                running.close()
             result.append(row)
         fs.save(data_dir() / "last.json", {"results": result})
     return state()

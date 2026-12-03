@@ -16,7 +16,9 @@ class KBError(ValueError):
 
 
 def slug(value):
-    if not isinstance(value, str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,62}", value) or value in {"default", "con", "prn", "aux", "nul"} or re.fullmatch(r"(?:com|lpt)[1-9]", value):
+    reserved = {"default", "con", "prn", "aux", "nul"}
+    if (not isinstance(value, str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,62}", value)
+            or value in reserved or re.fullmatch(r"(?:com|lpt)[1-9]", value)):
         raise KBError(f"Identificativo non valido: {value!r}.")
     return value
 
@@ -81,6 +83,14 @@ def directories(path):
     return sorted(found)
 
 
+NOISE = {".DS_Store", "desktop.ini", "Thumbs.db"}
+
+
+def noise(name):
+    """Client and desktop metadata that is never part of a package."""
+    return name in NOISE or name.startswith(("._", "~$", ".~lock"))
+
+
 def inventory(root, omit=()):
     if not root.is_dir() or linked(root):
         raise KBError(f"Cartella non disponibile: {root}.")
@@ -88,7 +98,7 @@ def inventory(root, omit=()):
     def walk(directory):
         names = set()
         for p in sorted(directory.iterdir()):
-            if p.name == ".DS_Store" or (directory == root and p.name in omit):
+            if noise(p.name) or (directory == root and p.name in omit):
                 continue
             child(directory, p.name)
             folded = p.name.casefold()
@@ -112,9 +122,25 @@ def inventory(root, omit=()):
 def verified(root, manifest):
     data = read(child(root, manifest))
     files = inventory(root, (manifest,))
-    if not files or data.get("files") != files:
-        raise KBError(f"Copia incompleta o modificata: {root}.")
+    declared = data.get("files")
+    if not files or declared != files:
+        raise KBError(f"Copia incompleta o modificata: {root}.{differences(declared, files)}")
     return data
+
+
+def differences(declared, found):
+    """Name the files that make a copy differ, so support does not have to guess."""
+    if not isinstance(declared, dict):
+        return " Manca l’elenco dei file nel manifesto."
+    missing = sorted(set(declared) - set(found))
+    extra = sorted(set(found) - set(declared))
+    changed = sorted(k for k in set(found) & set(declared) if declared[k] != found[k])
+    parts = []
+    for label, names in (("mancano", missing), ("in più", extra), ("modificati", changed)):
+        if names:
+            shown = ", ".join(names[:4]) + (f" e altri {len(names) - 4}" if len(names) > 4 else "")
+            parts.append(f"{label}: {shown}")
+    return f" {'; '.join(parts)}." if parts else " Contenuto non corrispondente."
 
 
 def copy_files(source, dest, files):

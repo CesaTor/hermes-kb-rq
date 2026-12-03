@@ -5,7 +5,9 @@ import json
 import logging
 from pathlib import Path
 
-from .knowledge import files as fs, library as lib, revisions as rev
+from .knowledge import files as fs
+from .knowledge import library as lib
+from .knowledge import revisions as rev
 
 
 def register(ctx):
@@ -29,22 +31,32 @@ def register(ctx):
 
     def before_turn(session_id="", turn_id="", **_):
         bot, state, cfg = current()
-        if not state and (not bot or bot == "default" or not (lib.store(bot) / "install.json").is_file()):
+        if not bot or bot == "default":
             return
+        if not state and not (lib.store(bot) / "install.json").is_file():
+            return
+        if state and cfg.get("operator"):
+            # A preparation left unedited (approval refused, turn interrupted) must
+            # not outlive the turn that started it: it would hide later releases.
+            rev.clean_prepared(bot)
+        message = lib.turn_block(bot)
+        if message:
+            return block(message)
         fd = fs.acquire(lib.store(bot) / "turn.lock")
-        if fd is None or (lib.store(bot) / "install.json").exists():
-            if fd is not None:
-                fd.close()
-            return block("Allineamento del bot non completato. Riprova dopo «Controlla ora».")
-        held[(session_id, turn_id)] = fd
+        if fd is not None:
+            # Contention is not an error: the lock only tells the alignment to wait.
+            held[(session_id, turn_id)] = fd
 
     def end_turn(session_id="", turn_id="", **_):
         pending = [key for key in held if key == (session_id, turn_id) or (not turn_id and key[0] == session_id)]
+        if not pending:
+            return
+        bot, state, cfg = current()
         for key in pending:
             with held.pop(key):
-                bot, state, cfg = current()
-                if state and cfg.get("operator") and not cfg_approval():
-                    rev.clean_prepared(bot)
+                pass
+        if state and cfg.get("operator") and not cfg_approval():
+            rev.clean_prepared(bot)
 
     def cfg_approval():
         from hermes_cli.config import load_config_readonly
