@@ -159,6 +159,28 @@ def release(root, bot, ver):
     return contents
 
 
+def seal(bot, ver):
+    """Validate a hand-prepared releases/<ver>/ and write its integrity manifest."""
+    folder = bot_folders(connection()).get(fs.slug(bot))
+    if not folder:
+        raise fs.KBError(f"Bot {bot} non trovato nelle condivisioni collegate.")
+    fs.version(ver)
+    release_dir = fs.child(folder, "releases", ver)
+    if not release_dir.is_dir():
+        raise fs.KBError(f"Release assente: {release_dir}.")
+    manifest = fs.child(release_dir, "release.json")
+    if manifest.exists():
+        raise fs.KBError("Questa release è già sigillata: usane una nuova.")
+    contents = fs.inventory(release_dir)
+    fs.save(manifest, {"files": contents})
+    try:
+        release(release_dir, bot, ver)
+    except fs.KBError:
+        manifest.unlink(missing_ok=True)
+        raise
+    return {"bot": bot, "version": ver, "files": len(contents)}
+
+
 def latest(folder):
     candidates = []
     for p in fs.directories(fs.child(folder, "releases")):

@@ -164,3 +164,25 @@ class Workflow(unittest.TestCase):
             self.assertEqual(client.get('/state').json()['connection']['operator'], 'martina')
             self.assertEqual(client.get('/proposals').status_code, 400)
             self.assertEqual(client.post('/close', json={}).status_code, 422)
+
+
+class Sealing(unittest.TestCase):
+    def test_seal_writes_the_manifest_and_refuses_a_second_seal(self):
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name) / 'KB'
+            folder = root / 'Vendite' / '_azienda_'
+            release = folder / 'bots' / 'vendite' / 'releases' / '1.0.0'
+            (release / 'skills' / 'demo').mkdir(parents=True)
+            (folder / 'reparto.yaml').write_text('reparto_id: vendite\n')
+            (release / 'distribution.yaml').write_text('name: vendite\nversion: "1.0.0"\n')
+            (release / 'SOUL.md').write_text('# Vendite\n')
+            (release / 'skills/demo/SKILL.md').write_text('---\nname: demo\ndescription: Demo\n---\n# Demo\n')
+            with patch.object(lib, 'root', return_value=Path(name) / 'home'):
+                lib.connect([str(root / 'Vendite')], operators=str(root / 'Operatori') if (root / 'Operatori').mkdir() is None else '')
+                self.assertEqual(lib.seal('vendite', '1.0.0')['files'], 3)
+                with self.assertRaises(fs.KBError):
+                    lib.seal('vendite', '1.0.0')
+                (release / 'SOUL.md').write_text('# Vendite v1.0.0\n')
+                chosen, _, issues = lib.latest(folder / 'bots' / 'vendite')
+                self.assertIsNone(chosen)
+                self.assertTrue(any('Copia incompleta' in issue for issue in issues), issues)

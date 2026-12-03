@@ -2,7 +2,7 @@
 
 Distribuisce i bot aziendali per reparto in Hermes ufficiale e raccoglie, per la revisione IT, le modifiche fatte alle skill.
 
-Requisiti e decisioni: [PRD](PRD.md) e [specifica tecnica](SPECIFICA.md). La delega ai capi reparto è rinviata: [add-on v2](LATER-ADDON-v2-CAPIREPARTO.md).
+Requisiti e decisioni: [PRD](PRD.md) e [specifica tecnica](SPECIFICA.md). Per aggiungere un utente: [procedura IT](docs/IT-AGGIUNGERE-UTENTE.md). La delega ai capi reparto è rinviata: [add-on v2](LATER-ADDON-v2-CAPIREPARTO.md).
 
 ## Come funziona
 
@@ -20,9 +20,15 @@ KB/Operatori/Martina/             operatore.yaml e storico/<bot>/{skills,gestite
 - Una modifica riuscita diventa una revisione immutabile nello storico dell’operatore. L’IT vede solo l’ultima per skill e la archivia in `gestite/`; il bot torna alle istruzioni ufficiali. Le revisioni precedenti restano nello storico.
 - Se la chiusura richiede una nuova versione, l’IT pubblica e il bot si riallinea solo **dopo** aver ricevuto quella versione.
 
-## Installare per lo sviluppo
+## Installare
 
-Il plugin non richiede dipendenze Python oltre a quelle di Hermes.
+Il plugin non richiede dipendenze Python oltre a quelle di Hermes. Dal repository pubblico:
+
+```sh
+hermes plugins install CesaTor/hermes-kb-rq --enable
+```
+
+Per lo sviluppo, al posto del clone:
 
 ```sh
 ln -s "$PWD" ~/.hermes/plugins/hermes-kb
@@ -58,7 +64,9 @@ hermes kb connect --root "…/KB_OPERATOR/Vendite" --root "…/KB_OPERATOR/Marke
 hermes kb check
 ```
 
-Ogni bot appena installato non ha un modello: configurarlo una volta nel profilo, ad esempio da Desktop, oppure copiando i valori del profilo principale. Il plugin non copia chiavi API.
+Ogni bot appena installato non ha un modello: configurarlo una volta nel profilo, ad esempio da Desktop. Il plugin non copia chiavi API.
+
+Per preparare una release a mano: creare `releases/<versione>/` con `distribution.yaml`, `SOUL.md` e `skills/`, poi `hermes kb seal <bot> <versione>` per validarla e scriverne le impronte. Non modificare una release già sigillata.
 
 ## Revisione IT
 

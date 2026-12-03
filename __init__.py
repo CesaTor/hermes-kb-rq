@@ -155,6 +155,10 @@ def parser(p):
     c.add_argument("--archive", default="")
     for name in ("check", "status", "proposals"):
         actions.add_parser(name)
+    seal = actions.add_parser("seal", help="Valida una release preparata e ne scrive le impronte")
+    seal.add_argument("bot")
+    # Not "version": the top-level --version handler reads args.version and would exit first.
+    seal.add_argument("release")
 
 
 def cli(args: argparse.Namespace):
@@ -162,7 +166,8 @@ def cli(args: argparse.Namespace):
         if args.action == "connect":
             value = lib.connect(args.root, args.personal, args.archive, args.operators)
         else:
-            value = {"check": lib.reconcile, "status": lib.state, "proposals": rev.proposals}[args.action]()
+            value = {"check": lib.reconcile, "status": lib.state, "proposals": rev.proposals,
+                     "seal": lambda: lib.seal(args.bot, args.release)}[args.action]()
         print(json.dumps(value, ensure_ascii=False, indent=2))
     except lib.FAILURES as exc:
         print(json.dumps({"error": str(exc)}, ensure_ascii=False))
