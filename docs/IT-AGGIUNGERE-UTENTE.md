@@ -15,7 +15,13 @@ Da seguire quando entra una persona nuova, o quando un operatore cambia reparto.
 
 ## 1. Preparare la cartella personale
 
-Nell’albero `KB/Operatori/` creare:
+Dalla cartella del plugin, dopo aver collegato la vista IT:
+
+```sh
+python3 demo.py scaffold <nome>     # crea Operatori/<nome>/ con operatore.yaml e uno storico per ogni bot
+```
+
+Oppure a mano, nell’albero `KB/Operatori/`:
 
 ```text
 Operatori/<Nome in minuscolo>/
@@ -41,8 +47,11 @@ Una cartella `storico/<bot>/` per **ogni bot che l’utente può usare**. I nomi
 | `KB/Operatori/<Nome>/storico/<bot>/skills/` e `gestite/` | IT (gruppo `KB-IT`) | Lettura e scrittura |
 | `KB/Operatori/` | IT | Lettura e scrittura; **mai** condivisa con gli operatori |
 
+**Condividere la cartella creata dall’IT, non una cartella vuota creata dall’utente.** Nextcloud mostra all’utente una cartella con il nome di quella condivisa: se sul suo account esiste già una cartella omonima, la condivisione viene rifiutata o rinominata e `operatore.yaml` non arriva. In quel caso rinominare o eliminare prima la cartella dell’utente.
+
 Regole pratiche:
 
+- **Un solo `operatore_id` per persona.** Due cartelle con lo stesso id (per esempio una copia di lavoro in `Operatori/`) bloccano la revisione IT: il plugin si ferma invece di scegliere.
 - **Condividere per gruppo, non per persona.** Nuovo utente = crearlo in Nextcloud e aggiungerlo ai gruppi dei suoi reparti (`Vendite`, `Marketing`): riceve da solo le cartelle giuste. La cartella personale si condivide **solo con la persona** (e con il gruppo IT).
 - Nextcloud mostra a chi riceve la condivisione una cartella con il **nome della cartella condivisa**, alla radice dei suoi file. Non serve che l’utente veda `KB/` né che i percorsi coincidano con quelli dell’IT: il plugin riconosce reparti e bot dai file `reparto.yaml`/`distribution.yaml`.
 - **Non condividere mai `Operatori/`** con un operatore: vedrebbe gli storici di tutti.

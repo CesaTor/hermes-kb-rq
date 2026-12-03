@@ -201,7 +201,11 @@ def people(cfg):
         raise fs.KBError("Il contenitore Operatori non è disponibile.")
     result = {}
     for p in fs.directories(root):
-        if not fs.child(p, "operatore.yaml").is_file():
+        try:
+            marker = fs.child(p, "operatore.yaml")
+        except OSError:
+            continue  # a folder the cloud has not downloaded yet
+        if not marker.is_file():
             continue
         operator = lib.operator_id(p)
         if operator in result:

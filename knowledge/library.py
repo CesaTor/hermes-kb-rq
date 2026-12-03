@@ -18,8 +18,10 @@ FAILURES = (OSError, ValueError, UnicodeError)
 def yaml_at(path):
     try:
         data = YAML(typ="safe").load(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeError, YAMLError) as exc:
-        raise fs.KBError(f"YAML non valido o non disponibile: {path}.") from exc
+    except OSError as exc:
+        raise fs.KBError(f"File non disponibile: {path}. Rendilo offline nel client cloud.") from exc
+    except (ValueError, YAMLError) as exc:
+        raise fs.KBError(f"YAML non valido: {path}.") from exc
     if not isinstance(data, dict):
         raise fs.KBError(f"YAML non valido: {path}.")
     return data
@@ -50,10 +52,18 @@ def departments(paths):
     for path in map(Path, paths):
         if not path.is_dir():
             raise fs.KBError(f"Condivisione non disponibile: {path}.")
-        candidates = [path] if fs.child(path, "_azienda_").is_dir() else fs.directories(path)
+        try:
+            top = fs.child(path, "_azienda_")
+        except OSError:
+            raise fs.KBError(f"Condivisione non disponibile: {path}.") from None
+        candidates = [path] if top.is_dir() else fs.directories(path)
         for folder in candidates:
-            area = fs.child(folder, "_azienda_")
-            marker = fs.child(area, "reparto.yaml")
+            try:
+                area = fs.child(folder, "_azienda_")
+                marker = fs.child(area, "reparto.yaml")
+            except OSError:
+                continue  # an unreadable placeholder is not a department
+
             if not marker.is_file():
                 continue
             ident = fs.slug(yaml_at(marker).get("reparto_id"))

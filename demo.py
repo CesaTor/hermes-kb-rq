@@ -44,21 +44,40 @@ def seed(it, operator):
     verify(it, operator)
 
 
+def departments(base):
+    return {p.parent.name: p for p in base.glob("*/_azienda_") if (p / "reparto.yaml").is_file()}
+
+
 def verify(it, operator):
-    expected = {b for b, _ in BOTS.values()}
     for base in (it, operator):
         found = lib.bot_folders({"roots": [str(base)]})
-        assert set(found) == expected, found
+        assert {b for b, _ in BOTS.values()} <= set(found), found
         for path in found.values():
             chosen, _, issues = lib.latest(path)
             assert chosen and not issues, issues
     assert lib.operator_id(it / "Operatori" / "Martina") == lib.operator_id(operator / "Martina") == "martina"
     assert (it / "Operatori").is_dir() and not (operator / "Operatori").exists()
-    assert {p.name for p in operator.iterdir() if not p.name.startswith(".")} == {*BOTS, "Martina"}
-    for _, (bot, _) in BOTS.items():
+    assert {p.name for p in operator.iterdir() if not p.name.startswith(".")} == set(departments(it)) | {"Martina"}
+    for bot in lib.bot_folders({"roots": [str(it)]}):
         for base in (it / "Operatori" / "Martina", operator / "Martina"):
-            assert all((base / "storico" / bot / stage).is_dir() for stage in ("skills", "gestite"))
+            assert all((base / "storico" / bot / stage).is_dir() for stage in ("skills", "gestite")), (bot, base)
     print("NEXTCLOUD DEMO PASS")
+
+
+def scaffold(name):
+    """Create Operatori/<name>/ with operatore.yaml and a storico for every bot."""
+    base = CLOUD / "KB"
+    fs.slug(name)
+    folder = base / "Operatori" / name
+    (folder / "storico").mkdir(parents=True, exist_ok=True)
+    marker = folder / "operatore.yaml"
+    if marker.exists() and marker.read_text().strip() != f"operatore_id: {name}":
+        raise fs.KBError(f"{marker} indica un altro operatore; non lo sovrascrivo.")
+    marker.write_text(f"operatore_id: {name}\n", encoding="utf-8")
+    for bot in lib.bot_folders({"roots": [str(p.parent) for p in departments(base).values()]}):
+        for stage in ("skills", "gestite"):
+            (folder / "storico" / bot / stage).mkdir(parents=True, exist_ok=True)
+    print(f"Operatori/{name} pronta: condividila con l’utente (lettura e scrittura).")
 
 
 def carry(source, target):
@@ -78,11 +97,13 @@ def exchange(it, operator):
     q = it / "Operatori" / "Martina"
     if lib.operator_id(p) != "martina" or lib.operator_id(q) != "martina":
         raise fs.KBError("La demo è disponibile solo per le due viste di Martina.")
-    for title, (bot, _) in BOTS.items():
+    pairs = [(title, bot) for title, area in departments(it).items()
+             for bot in lib.bot_folders({"roots": [str(area.parent)]})]
+    for title, bot in pairs:
         a, b = rev.history(p, bot), rev.history(q, bot)
-        for ver in fs.directories(area(it, title) / "bots" / bot / "releases"):
+        for ver in fs.directories(it / title / "_azienda_" / "bots" / bot / "releases"):
             lib.release(ver, bot, ver.name)
-            carry(ver, area(operator, title) / "bots" / bot / "releases" / ver.name)
+            carry(ver, operator / title / "_azienda_" / "bots" / bot / "releases" / ver.name)
         for skill in fs.directories(b / "gestite"):
             for done in fs.directories(skill):
                 rev.valid_closure(done, "martina", bot, skill.name)
@@ -98,8 +119,14 @@ def exchange(it, operator):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["seed", "verify", "exchange"])
+    parser.add_argument("action", choices=["seed", "verify", "exchange", "scaffold"])
+    parser.add_argument("name", nargs="?")
     parser.add_argument("--it", default=CLOUD / "KB", type=Path)
     parser.add_argument("--operator", default=CLOUD / "KB_OPERATOR", type=Path)
     args = parser.parse_args()
-    {"seed": seed, "verify": verify, "exchange": exchange}[args.action](args.it, args.operator)
+    if args.action == "scaffold":
+        if not args.name:
+            parser.error("scaffold richiede il nome dell’operatore")
+        scaffold(args.name)
+    else:
+        {"seed": seed, "verify": verify, "exchange": exchange}[args.action](args.it, args.operator)

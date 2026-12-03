@@ -64,10 +64,21 @@ def save(path, value):
 
 
 def directories(path):
-    if not path.is_dir():
+    """Real subdirectories; a cloud placeholder that cannot be read is skipped, not fatal."""
+    try:
+        if not path.is_dir():
+            return []
+        entries = list(path.iterdir())
+    except OSError:
         return []
-    return sorted(child(path, p.name) for p in path.iterdir()
-                  if not p.name.startswith(".") and (p.is_dir() or p.is_symlink()))
+    found = []
+    for p in entries:
+        try:
+            if not p.name.startswith(".") and p.is_dir() and not p.is_symlink():
+                found.append(p)
+        except OSError:
+            continue
+    return sorted(found)
 
 
 def inventory(root, omit=()):
