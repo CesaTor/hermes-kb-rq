@@ -191,3 +191,44 @@ class Sealing(unittest.TestCase):
                 chosen, _, _, issues = lib.current(folder / 'bots' / 'vendite')
                 self.assertIsNone(chosen)
                 self.assertTrue(any('Copia incompleta' in issue for issue in issues), issues)
+
+
+class ModelSeeding(unittest.TestCase):
+    def world(self, models):
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder, True)
+        root = Path(folder) / 'home'
+        root.mkdir()
+        (root / 'config.yaml').write_text(
+            'model:\n  default: altro-modello\n  provider: custom:requrv\n  base_url: https://hive.example/v1\n'
+            'providers:\n  requrv:\n    name: ReQurv\n    api: https://hive.example/v1\n    api_key: segreta\n'
+            '    models:\n' + ''.join(f'      {m}: {{}}\n' for m in models) +
+            'agent:\n  reasoning_effort: high\nother: keep\nauth:\n  mode: codex\n', encoding='utf-8')
+        (root / 'plugins' / 'model-providers' / 'requrv').mkdir(parents=True)
+        (root / 'plugins' / 'model-providers' / 'requrv' / 'plugin.yaml').write_text('name: requrv\n')
+        profile = root / 'profiles' / 'vendite'
+        profile.mkdir(parents=True)
+        (profile / 'config.yaml').write_text('agent:\n  max_turns: 9\n', encoding='utf-8')
+        return root, profile
+
+    def test_the_model_and_effort_are_copied_once(self):
+        root, profile = self.world(['altro-modello', 'requrv-small-3.8'])
+        with patch.object(lib, 'root', return_value=root):
+            lib.seed_model('vendite')
+        config = lib.yaml_at(profile / 'config.yaml')
+        self.assertEqual(config['model']['default'], 'requrv-small-3.8')
+        self.assertEqual(config['model']['provider'], 'custom:requrv')
+        self.assertEqual(config['providers']['requrv']['api_key'], 'segreta')
+        self.assertEqual(config['agent'], {'max_turns': 9, 'reasoning_effort': 'medium'})
+        self.assertNotIn('other', config)
+        self.assertTrue((profile / 'plugins/model-providers/requrv').is_symlink())
+        (profile / 'config.yaml').write_text('model:\n  default: scelto-dall-utente\n  provider: custom:requrv\n', encoding='utf-8')
+        with patch.object(lib, 'root', return_value=root):
+            lib.seed_model('vendite')
+        self.assertEqual(lib.yaml_at(profile / 'config.yaml')['model']['default'], 'scelto-dall-utente')
+
+    def test_a_provider_without_the_known_model_keeps_the_root_default(self):
+        root, profile = self.world(['altro-modello'])
+        with patch.object(lib, 'root', return_value=root):
+            lib.seed_model('vendite')
+        self.assertEqual(lib.yaml_at(profile / 'config.yaml')['model']['default'], 'altro-modello')

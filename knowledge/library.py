@@ -1,6 +1,7 @@
 """Discover releases from actual shares; let Hermes install and update profiles."""
 
 import json
+import logging
 import os
 import subprocess
 from pathlib import Path
@@ -289,9 +290,95 @@ def provision(bot, source, contents):
     if not st:
         run("skills", "opt-out", selected=bot)
         enroll(bot)
+    seed_model(bot)
     fs.save(dest / "profile.json", {"version": ver, "files": contents})
     pending.unlink(missing_ok=True)
     return "aggiornato" if st else "installato"
+
+
+MODEL = "requrv-small-3.8"
+EFFORT = "medium"
+
+
+def _write_config(path, data):
+    from ruamel.yaml import YAML
+    path.parent.mkdir(parents=True, exist_ok=True)
+    text = Path(path).read_text(encoding="utf-8") if Path(path).is_file() else ""
+    doc = YAML(typ="safe").load(text) or {}
+    doc.update(data)
+    with NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as fp:
+        YAML(typ="safe").dump(doc, fp)
+        tmp = Path(fp.name)
+    try:
+        tmp.replace(path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def _env_names(provider):
+    try:
+        from providers import get_provider_profile
+        names = tuple(getattr(get_provider_profile(provider.split(":", 1)[-1]), "env_vars", ()) or ())
+        return names
+    except Exception:  # noqa: BLE001 - an unknown provider simply takes no env copy
+        return ()
+
+
+def _copy_env(source, target, names):
+    if not names or not source.is_file():
+        return
+    from dotenv import dotenv_values
+    offered = {k: v for k, v in dotenv_values(source).items() if k in names and v}
+    present = dotenv_values(target) if target.is_file() else {}
+    lines = target.read_text(encoding="utf-8").splitlines() if target.is_file() else []
+    missing = [k for k in offered if not present.get(k)]
+    if missing:
+        target.write_text("\n".join([*lines, *(f'{k}="{offered[k]}"' for k in missing)]) + "\n", encoding="utf-8")
+        target.chmod(0o600)
+
+
+def seed_model(bot):
+    """Give a new bot the coordinator's model, provider and reasoning effort, once.
+
+    ReQurv Bridge writes them into the root home and every profile that already exists; a
+    profile created later starts empty, so it would ask for a provider. Only fills what is
+    missing: a choice the user made is never overwritten.
+    """
+    path = profile(bot) / "config.yaml"
+    current = yaml_at(path) if path.is_file() else {}
+    if (current.get("model") or {}).get("default"):
+        return
+    coordinator = root() / "config.yaml"
+    source = yaml_at(coordinator) if coordinator.is_file() else {}
+    model = source.get("model") if isinstance(source.get("model"), dict) else {}
+    if not model.get("default"):
+        logging.getLogger(__name__).warning("%s: nessun modello nel profilo principale, non copiato", bot)
+        return
+    chosen = dict(model)
+    provider = str(model.get("provider") or "")
+    named = provider.split(":", 1)[1] if provider.startswith("custom:") else provider
+    entries = source.get("providers") if isinstance(source.get("providers"), dict) else {}
+    entry = entries.get(named) if isinstance(entries.get(named), dict) else {}
+    models = entry.get("models") if isinstance(entry.get("models"), dict) else {}
+    if MODEL in models:
+        chosen["default"] = MODEL
+    config = {"model": chosen}
+    if entry:
+        config["providers"] = {**(current.get("providers") or {}), named: entry}
+    agent = dict(current.get("agent") or {})
+    agent.setdefault("reasoning_effort", EFFORT)
+    config["agent"] = agent
+    _write_config(path, config)
+    _copy_env(root() / ".env", profile(bot) / ".env", _env_names(provider))
+    origin = root() / "plugins" / "model-providers" / named
+    if origin.is_dir():
+        target = profile(bot) / "plugins" / "model-providers" / named
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if not target.exists():
+            try:
+                target.symlink_to(origin, target_is_directory=True)
+            except OSError:
+                pass
 
 
 def enroll(bot):

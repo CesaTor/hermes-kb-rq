@@ -91,8 +91,10 @@ hermes kb check
 - Un bot `non applicato` riporta il motivo: leggilo, non aggirarlo.
 - Un bot `non offerto; conservato` non è più nel catalogo: resta installato, decide l’utente.
 
-Ogni bot appena installato **non ha un modello**. Aprilo una volta in Desktop e configuralo, oppure
-chiedi all’IT il comando adatto al fornitore. Non copiare chiavi fra profili di tua iniziativa.
+Il plugin copia nel bot il modello, il provider e `agent.reasoning_effort: medium` dal profilo
+principale, solo se il bot non ne ha già. Se il controllo dice che il bot non ha un modello, il
+profilo principale non è configurato: fermati e chiedi all’utente di configurare il provider
+(con ReQurv Bridge è automatico). Non copiare chiavi fra profili di tua iniziativa.
 
 Da qui in poi il controllo parte all’avvio di Desktop e con **Controlla ora** in Impostazioni →
 Hermes KB. Non c’è un controllo periodico e non viene mai rimosso un bot.

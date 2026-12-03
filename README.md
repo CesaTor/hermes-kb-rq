@@ -81,7 +81,7 @@ hermes kb connect --root "…/KB_OPERATOR/Vendite" --root "…/KB_OPERATOR/Marke
 hermes kb check
 ```
 
-Ogni bot appena installato non ha un modello: configurarlo una volta nel profilo, ad esempio da Desktop. Il plugin non copia chiavi API.
+Ogni bot creato dopo ReQurv Bridge nasce senza provider: il plugin copia dal profilo principale `model`, `providers.<nome>` e `agent.reasoning_effort: medium` (con `requrv-small-3.8` come default quando il provider lo elenca), solo se mancano. Se il profilo principale non ha un modello, va configurato prima.
 
 Per pubblicare a mano: modificare `distribution.yaml`, `SOUL.md` e `skills/` nella cartella del bot, aumentare la versione, poi `hermes kb seal <bot>` per validarla e riscrivere le impronte. Se non cambi la versione, `seal` rifiuta contenuti diversi.
 
