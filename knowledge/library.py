@@ -430,7 +430,7 @@ def seed_model(bot):
         target.parent.mkdir(parents=True, exist_ok=True)
         if not target.exists():
             with contextlib.suppress(OSError):
-                target.symlink_to(origin, target_is_directory=True)
+                fs.link_directory(origin, target)
 
 
 def plugin_source():
@@ -459,9 +459,9 @@ def enroll(bot):
         if not source.is_dir():
             raise fs.KBError("Installa Hermes KB nel profilo principale prima di creare bot.")
         try:
-            target.symlink_to(source, target_is_directory=True)
+            fs.link_directory(source, target)
         except OSError as exc:
-            raise fs.KBError(f"Bot {bot}: installa Hermes KB nel profilo e riprova il controllo.") from exc
+            raise fs.KBError(f"Bot {bot}: collega il plugin al profilo e riprova il controllo.") from exc
     if ID not in cfg.get("enabled", []):
         run("plugins", "enable", ID, "--no-allow-tool-override", selected=bot)
         if ID not in (yaml_at(profile(bot) / "config.yaml").get("plugins", {}) or {}).get("enabled", []):

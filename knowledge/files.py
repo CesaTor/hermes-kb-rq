@@ -6,6 +6,7 @@ import os
 import re
 import shutil
 import stat
+import subprocess
 import tempfile
 from contextlib import contextmanager
 from pathlib import Path
@@ -44,6 +45,35 @@ def child(root, *parts):
 
 def linked(path):
     return path.is_symlink() or getattr(path, "is_junction", lambda: False)()
+
+
+def link_directory(source, target):
+    """Point `target` at `source` in the strongest form the platform gives us.
+
+    A symlink is the honest one: the bot follows the plugin's updates. Windows
+    refuses it without Developer Mode or an elevated shell, and an operator
+    installing a bot is neither — a junction means the same thing and needs no
+    privilege, so it is the next best. Copying is the last resort: correct, but
+    frozen at the version it copied.
+    """
+    source, target = Path(source), Path(target)
+    try:
+        target.symlink_to(source, target_is_directory=True)
+        return "symlink"
+    except OSError:
+        if target.is_symlink() or target.exists():
+            raise
+    if os.name == "nt":
+        try:
+            subprocess.run(["cmd", "/c", "mklink", "/J", str(target), str(source)],
+                           check=True, capture_output=True)
+        except (OSError, subprocess.SubprocessError):
+            if target.is_symlink() or target.exists():
+                shutil.rmtree(target, ignore_errors=True)
+        else:
+            return "junction"
+    shutil.copytree(source, target)
+    return "copy"
 
 
 def read(path):
