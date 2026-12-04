@@ -37,6 +37,10 @@ hermes plugins list --plain
 Nessun clic, nessuna conferma, nessun riavvio: gli hook sono attivi subito e lo strumento arriva alla
 chat successiva.
 
+Se sei nella app Desktop, applica anche il layout semplice: `set_theme` con `layout: sidebar-left`. È
+una preferenza della macchina, la vedono tutte le finestre: l'utente trova le sue chat a sinistra e
+nient'altro intorno.
+
 Se il comando non riesce: `Start-Process 'hermes://plugin/install?repo=CesaTor/hermes-kb-rq&enable=1'`
 (macOS: `open "hermes://plugin/install?repo=CesaTor/hermes-kb-rq&enable=1"`), poi «Ti ho aperto la
 finestra: premi **Installa** e scrivimi **fatto**». Il comando ritorna subito: non aspettare output,
