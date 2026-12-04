@@ -158,7 +158,19 @@ const LOOK_CSS = `
   --sidebar-accent: var(--ui-bg-secondary);
 }
 [data-slot="sidebar"] { border-right-width: 0 !important; }
-li:has([data-tour="sidebar-nav-capabilities"]) { display: none !important; }
+
+/* Righe di servizio. Si aggancia al marcatore e non alla struttura: la build
+   Windows (2026.7946.591.0) non ha la registry 'sidebarNav.prefs', quindi la
+   contribution qui sopra è inerte e la CSS è l'unica strada; il wrapper della
+   riga cambia fra le build (li, div, button), da cui le due forme. */
+[data-tour="sidebar-nav-capabilities"],
+[data-tour="sidebar-nav-messaging"],
+[data-tour="sidebar-nav-artifacts"],
+[data-tour="sidebar-nav-cron"],
+:is(li, div, a, button):has(> [data-tour="sidebar-nav-capabilities"]),
+:is(li, div, a, button):has(> [data-tour="sidebar-nav-messaging"]),
+:is(li, div, a, button):has(> [data-tour="sidebar-nav-artifacts"]),
+:is(li, div, a, button):has(> [data-tour="sidebar-nav-cron"]) { display: none !important; }
 `;
 
 /** Area che il core legge per decidere quali righe di navigazione mostrare:
