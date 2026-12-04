@@ -337,7 +337,9 @@ def provision(bot, source, contents):
             run("config", "set", key, value, selected=bot)
         if not installed_before:
             run("skills", "opt-out", selected=bot)
-            enroll(bot)
+        # Also on update: a link lost on a platform that refused symlinks, or by a
+        # hand cleanup, would leave the bot without the plugin and still "aligned".
+        enroll(bot)
         seed_model(bot)
         fs.save(dest / "profile.json", {"version": ver, "files": contents})
     except FAILURES as exc:
@@ -444,13 +446,19 @@ def plugin_source():
     return shared if shared.is_dir() else Path(__file__).resolve().parents[1]
 
 
+def plugin_config(bot):
+    """The profile's `plugins` block; a profile without a config has none."""
+    path = profile(bot) / "config.yaml"
+    return (yaml_at(path) if path.is_file() else {}).get("plugins", {}) or {}
+
+
 def enroll(bot):
-    # The SDK documents a linked checkout as a local install. Only enroll on creation.
+    # The SDK documents a linked checkout as a local install.
     source = plugin_source()
     plugins = profile(bot) / "plugins"
     plugins.mkdir(exist_ok=True)
     target = plugins / ID
-    cfg = yaml_at(profile(bot) / "config.yaml").get("plugins", {}) or {}
+    cfg = plugin_config(bot)
     if ID in cfg.get("disabled", []):
         return
     if target.is_symlink() and not target.exists():
@@ -464,7 +472,7 @@ def enroll(bot):
             raise fs.KBError(f"Bot {bot}: collega il plugin al profilo e riprova il controllo.") from exc
     if ID not in cfg.get("enabled", []):
         run("plugins", "enable", ID, "--no-allow-tool-override", selected=bot)
-        if ID not in (yaml_at(profile(bot) / "config.yaml").get("plugins", {}) or {}).get("enabled", []):
+        if ID not in plugin_config(bot).get("enabled", []):
             raise fs.KBError(f"Bot {bot}: abilita Hermes KB nel profilo e riprova.")
 
 

@@ -20,6 +20,20 @@ from knowledge import revisions as rev
 BOTS = {"Vendite": ("vendite", "vendite-preventivo"), "Marketing": ("marketing", "marketing-brief")}
 
 
+def fake_cli(*args, selected=None):
+    """A `hermes` CLI that writes back only what the code reads to verify itself.
+
+    `enroll` checks the profile's config after enabling the plugin, so a stub that
+    swallows the call would fail a check the real CLI satisfies.
+    """
+    if args[:2] == ("plugins", "enable"):
+        path = lib.profile(selected) / "config.yaml"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        text = path.read_text(encoding="utf-8") if path.is_file() else ""
+        if "plugins:" not in text:
+            path.write_text(f"{text}plugins:\n  enabled:\n    - hermes-kb\n", encoding="utf-8")
+
+
 def area(root, title):
     return root / title / "_azienda_"
 

@@ -175,7 +175,7 @@ class Workflow(unittest.TestCase):
 
     def provision(self, release):
         lib.profile(self.bot).mkdir(parents=True, exist_ok=True)
-        with patch.object(lib, 'run'), patch.object(lib, 'seed_model'):
+        with patch.object(lib, 'run', fixtures.fake_cli), patch.object(lib, 'seed_model'):
             return lib.provision(self.bot, self.folder, release['files'])
 
     def test_an_abandoned_preparation_does_not_hide_a_release(self):
@@ -206,7 +206,7 @@ class Workflow(unittest.TestCase):
         self.assertIsNotNone(lock)
         if lock is not None:
             self.addCleanup(lock.close)
-        with patch.object(lib, 'run'), patch.object(lib, 'seed_model'):
+        with patch.object(lib, 'run', fixtures.fake_cli), patch.object(lib, 'seed_model'):
             rows = lib.reconcile()['results']
         row = next(r for r in rows if r['bot'] == self.bot)
         self.assertEqual(row['status'], 'in uso')
