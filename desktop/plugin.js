@@ -209,12 +209,6 @@ function installLook(ctx) {
     ctx.onDispose(() => document.getElementById('hermes-kb-look')?.remove());
   }
 
-  ctx.register({
-    id: 'nav',
-    area: NAV_PREFS_AREA,
-    data: { hide: ['messaging', 'inbox', 'artifacts', 'cron'] },
-  });
-
   // Terza via, per le build che non hanno né la registry né i marcatori (il
   // Desktop Windows 2026.7946.591.0 non li ha: verificato nel suo bundle).
   // Il criterio non dipende dalla struttura: testo esatto della riga + riga
@@ -234,13 +228,32 @@ function installLook(ctx) {
   const land = () => {
     try {
       landOnBots();
-      hideRows();
     } catch {
       // host o storage non disponibili: resta il comportamento dell'app.
     }
+    try {
+      hideRows();
+    } catch {
+      // DOM non ancora pronto: ci pensa il giro successivo.
+    }
   };
 
+  // Ordine deliberato: prima gli effetti (niente di cui fidarsi della
+  // registry), poi la contribution. Una build senza l'area `sidebarNav.prefs`
+  // fa lanciare `ctx.register` e, se stesse prima, si porterebbe dietro
+  // tutto il resto — è esattamente quello che succedeva su Windows.
   land();
+
+  try {
+    ctx.register({
+      id: 'nav',
+      area: NAV_PREFS_AREA,
+      data: { hide: ['messaging', 'inbox', 'artifacts', 'cron'] },
+    });
+  } catch {
+    // registry assente su questa build: la CSS e hideRows bastano.
+  }
+
   // L'avvio ripristina rotta e tab in più passate; rivelare un pannello già
   // davanti è innocuo, quindi si insiste con un tetto invece di indovinare.
   for (const after of [600, 1500, 3000]) ctx.setTimeout(land, after);
