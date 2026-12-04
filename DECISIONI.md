@@ -193,6 +193,40 @@ sbagliata per questo codice:
 `tests/native.py` non gira in CI: richiede un checkout di Hermes. Resta il comando che si
 lancia a mano prima di una release.
 
+## D11 — Il look degli operatori lo installa il plugin, all'avvio
+
+**Problema.** La finestra Desktop, appena aperta, espone dodici voci di navigazione e
+atterra sulle sessioni. Per un operatore di reparto il lavoro sono i bot: le sessioni
+sono un dettaglio, Messaging/Inbox/Artifacts/Cron non esistono, e Capabilities è la
+porta ai Plugin — utile all'IT, rumore per tutti gli altri. In più l'app riapre l'ultima
+pagina visitata: se quella pagina è una riga che abbiamo nascosto, il primo avvio dopo
+la configurazione finisce in un vicolo cieco.
+
+**Decisione.** `desktop/look.js`, chiamato da `register()` del plugin: CSS (barra
+laterale senza stacco), contribution che toglie le quattro righe di servizio,
+Capabilities nascosta via CSS, e all'avvio il pannello dei bot messo davanti. Niente è
+scritto in Hermes: si toglie cancellando la chiamata.
+
+Due trappole, entrambe costate un riavvio a testa:
+
+1. **`$workspaceMode` non è il tab.** `host.setWorkspaceScope('bots', …)` scrive la
+   modalità del workspace (bot mode con un bot scelto), non quale tab è davanti: il tab
+   «Bots» è il pannello `hermes-bots:pane` in un gruppo di tab e si attiva con
+   `host.revealPane`. La prima chiamata riesce, è idempotente, e non cambia niente di
+   visibile — il che la rende difficile da sospettare.
+2. **La rotta salvata va cancellata, non solo evitata.** `localStorage` conserva
+   `hermes.desktop.lastRoute.profile.<profilo>`; la stessa lista `HIDDEN_ROUTES` che
+   governa la contribution pulisce quelle chiavi ed esce con `host.navigate('/')` se la
+   pagina corrente è una di esse. Se le due liste divergono, il vicolo cieco torna.
+
+Tre passate a 600/1500/3000 ms perché l'avvio ripristina rotta e tab in più momenti, e
+rivelare un pannello già davanti è innocuo.
+
+**Test.** Nessuno automatico: il progetto non ha test JS e questa è UI. Verificato a mano
+sulla finestra reale, con tre riavvii dell'app. La forma giusta sarebbe una preferenza
+(`hermes.desktop.defaultSurface.v1`) nel core di Hermes: il plugin la aggira, non la
+sostituisce.
+
 ## Cosa non è stato cambiato, e perché
 
 - **Niente merge fra linee parallele.** Due dispositivi per lo stesso operatore restano

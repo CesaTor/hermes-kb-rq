@@ -1,6 +1,7 @@
 import { Button, Input } from '@hermes/plugin-sdk'
 import { useEffect, useState } from 'react'
 import { jsx as h, jsxs } from 'react/jsx-runtime'
+import { installLook } from './look.js'
 
 const stack = 'flex min-w-0 flex-col gap-3'
 const subtle = 'text-sm text-[var(--ui-text-secondary)]'
@@ -127,6 +128,7 @@ function Settings({ ctx, startup }) {
 export default {
   id: 'hermes-kb', name: 'Hermes KB',
   register(ctx) {
+    installLook(ctx)
     const startup = ctx.rest('/state').then(s => s.connection.roots && ctx.rest('/check', { method: 'POST', body: {} })).catch(() => {})
     ctx.registerSettingsPage?.({ id: 'settings', title: 'Hermes KB', icon: 'folder-library', render: () => h(Settings, { ctx, startup }) })
   }
