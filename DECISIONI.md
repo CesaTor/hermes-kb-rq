@@ -202,10 +202,16 @@ porta ai Plugin — utile all'IT, rumore per tutti gli altri. In più l'app riap
 pagina visitata: se quella pagina è una riga che abbiamo nascosto, il primo avvio dopo
 la configurazione finisce in un vicolo cieco.
 
-**Decisione.** `desktop/look.js`, chiamato da `register()` del plugin: CSS (barra
-laterale senza stacco), contribution che toglie le quattro righe di servizio,
-Capabilities nascosta via CSS, e all'avvio il pannello dei bot messo davanti. Niente è
-scritto in Hermes: si toglie cancellando la chiamata.
+**Decisione.** `desktop/plugin.js`, in `register()`: CSS (barra laterale senza
+stacco), contribution che toglie le quattro righe di servizio, Capabilities nascosta via
+CSS, e all'avvio il pannello dei bot messo davanti. Niente è scritto in Hermes: si toglie
+cancellando `installLook(ctx)`.
+
+**Vincolo del loader.** Il runtime dei plugin desktop accetta **solo** gli import
+`@hermes/plugin-sdk` e `react`; un `./look.js` fa fallire il plugin intero con
+`unsupported import` e nessuna delle quattro cose si applica (visto nel log del Desktop il
+4/12, `logs/desktop.log`). Per questo il look sta nello stesso file: non è una scelta di
+stile, è l'unica forma che il loader accetta.
 
 Due trappole, entrambe costate un riavvio a testa:
 
