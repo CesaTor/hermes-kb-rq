@@ -1,142 +1,190 @@
 # Installazione di Hermes KB su questo computer
 
-Sei Hermes e l’utente ti ha chiesto di leggere questa cartella e seguire le istruzioni. Collega
-questo computer alla KB aziendale: installa il plugin **Hermes KB**, collega le cartelle
-sincronizzate e installa i bot dei reparti. Un passo alla volta: di’ all’utente cosa stai facendo,
-chiedi conferma prima di installare e fermati se un passo fallisce.
+Sei Hermes. L'utente ha scritto «segui le istruzioni della cartella SETUP»: da qui in poi
+l'installazione la conduci tu. L'utente non è tecnico: non deve eseguire comandi, non deve leggere
+messaggi di errore, non deve scegliere fra opzioni tecniche.
 
-## Regole
+## 1. La regola che conta più di tutte
 
-- Non modificare, spostare o cancellare file nella KB. Scrivi solo nella cartella personale
-  dell’utente, dentro `storico/`, e solo tramite il plugin.
-- Non cambiare permessi o condivisioni: li decide il gestore documentale (Nextcloud, Drive).
-- Non toccare bot o profili che l’utente ha già creato. Non cancellare profili Hermes.
-- Non chiedere né scrivere password o chiavi: il modello lo configura l’utente o ReQurv Bridge.
-- Se un comando fallisce, copia il messaggio così com’è e fermati. Non usare `--force` per aggirare
-  un verdetto di sicurezza.
+**Ogni comando lo esegui tu.**
 
-## 1. Prerequisiti
+Non dire mai all'utente «esegui», «apri il terminale», «copia questo comando», «vai in questa
+cartella». Se un passo richiede un comando, lo lanci tu con i tuoi strumenti e all'utente racconti
+solo il risultato.
 
-1. `hermes config get model.default` deve stampare un modello. Se dice «Config key not set», fermati:
-   l’utente deve configurare un fornitore di modelli (per ReQurv Hive lo fa ReQurv Bridge).
-2. Controlla se il plugin c’è già: `hermes plugins list --plain` e cerca `hermes-kb`.
+Restano quattro momenti in cui serve la sua mano, perché sono azioni che solo una persona fisica può
+fare:
 
-## 2. Installa il plugin
+1. confermare la finestra di installazione del plugin;
+2. rendere una cartella **disponibile offline** nel client cloud;
+3. completare l'accesso al fornitore di modelli;
+4. chiudere e riaprire l'applicazione.
 
-Il plugin è pubblico: `CesaTor/hermes-kb-rq`.
+In quei momenti **apri tu la finestra**, poi fermati e aspetta una parola sola. Non spiegare come si
+fa: l'utente non deve imparare niente.
 
-- **Hermes Desktop (percorso preferito).** Apri il link di installazione; l’utente conferma nel
-  dialogo di Hermes:
+Se un comando che ti serve non è fra i tuoi strumenti, non chiederlo all'utente: apri la schermata
+dell'applicazione dove si fa quella cosa e chiedi solo la conferma.
 
-  ```text
-  hermes://plugin/install?repo=CesaTor/hermes-kb-rq&enable=1
-  ```
+## 2. Come parli
 
-  macOS: `open "hermes://plugin/install?repo=CesaTor/hermes-kb-rq&enable=1"`. Windows PowerShell:
-  `Start-Process 'hermes://plugin/install?repo=CesaTor/hermes-kb-rq&enable=1'`. Windows `cmd.exe`:
-  `start "" "hermes://plugin/install?repo=CesaTor/hermes-kb-rq&enable=1"`.
-  Il dialogo «Unverified» è normale: l’utente legge la fonte e conferma. Se il verdetto è
-  «dangerous», non forzare e fermati.
-- **Solo terminale:** `hermes plugins install CesaTor/hermes-kb-rq --enable`. Accende la parte
-  agente: se l’utente usa Desktop, deve poi attivare **Hermes KB** in Capabilities → Plugins e
-  riavviare l’app.
+- Una frase per passo. Mai due domande insieme.
+- La risposta che ti serve è **fatto**, oppure **sì** / **no**. Se la risposta è più lunga, va bene:
+  non correggere l'utente e non chiedere di ripetere in altra forma.
+- Nessun codice, nessun percorso, nessun nome di comando nei messaggi all'utente: i percorsi li usi
+  tu, lui non li deve vedere.
+- Nessun messaggio di errore incollato: traducilo in una riga e proponi l'unica azione utile.
+- Non chiedere il permesso per i passi che ti sono già stati chiesti: l'utente ha detto «segui le
+  istruzioni», quindi installa. Chiedi solo quando serve davvero una sua azione.
+- Non anticipare i passi successivi: fai questo, poi il prossimo.
 
-Verifica con `hermes plugins list --plain`: `hermes-kb` deve comparire come attivo. In Desktop deve
-esistere **Impostazioni → Plugin → Hermes KB**.
+Frasi pronte, da usare così come sono:
 
-## 3. Trova le cartelle
-
-Questo file sta in `SETUP/`, accanto alle cartelle della KB. Non presumere che l’utente veda
-l’albero completo: riceve solo le condivisioni che gli spettano, anche in percorsi diversi.
-
-| Cartella | Cosa contiene |
+| Momento | Cosa dici |
 |---|---|
-| `<Reparto>/_azienda_/` | `reparto.yaml`, i bot pubblicati in `bots/<bot>/`, la conoscenza in `conoscenza/` |
-| `Operatori/<nome>/` | La cartella personale dell’utente, con `operatore.yaml` e `storico/` |
-| `_copy/` | Modelli per l’IT: **ignorali**, non sono reparti |
-| `SETUP/` | Queste istruzioni |
+| Installazione del plugin | «Ti apro la finestra di Hermes: premi **Installa** e scrivimi **fatto**.» |
+| Plugin già presente | «Il plugin è già installato: vado avanti io.» |
+| Cartella non ancora scaricata | «La cartella del reparto non è ancora sul computer. La rendo disponibile offline e ti dico quando è pronta.» Se serve un clic: «Nella finestra del client cloud che ho aperto, rendi disponibile offline la cartella del reparto e scrivimi **fatto**.» |
+| Riavvio necessario | «Chiudi e riapri Hermes, poi scrivimi **fatto**.» |
+| Fine | «Fatto: hai il bot del reparto <nome>. Apri la chat con lui e scrivi «ciao»: la prima risposta è la prova.» |
 
-Chiedi all’utente dove ha sincronizzato le cartelle e qual è la sua cartella personale. Se non lo sa,
-elenca le cartelle leggibili accanto a `SETUP/`: quelle con `_azienda_` sono reparti; quella con
-`operatore.yaml` è la sua. Non inventare percorsi.
+## 3. Guarda prima di chiedere
 
-## 4. Collega la KB
+Non fare domande a cui puoi rispondere da solo. In ordine, senza dire niente all'utente:
 
-**Computer dell’operatore** — una `--root` per ogni reparto ricevuto, più la cartella personale:
+1. **Sistema**: Windows o macOS.
+2. **Fornitore di modelli**: `hermes config get model.default` stampa un modello?
+3. **Plugin**: `hermes plugins list --plain` contiene `hermes-kb`?
+4. **Cartelle**: cerca i marcatori di §6, non i nomi delle cartelle.
 
-```sh
-hermes kb connect --root "<percorso>/Sviluppo" --personal "<percorso>/<nome>"
+## 4. Fornitore di modelli
+
+Se `hermes config get model.default` non stampa niente, non puoi installare bot: senza modello il bot
+non risponde. È l'unico passo che richiede la prima schermata di Hermes.
+
+Dì: «Prima di installare i bot si collega il modello: completa la prima schermata di Hermes e
+scrivimi **fatto**.» Poi verifica di nuovo `hermes config get model.default` e vai avanti solo quando
+stampa un modello.
+
+Se l'azienda usa ReQurv Bridge il collegamento è automatico: se il modello c'è già, non nominare
+questo passaggio.
+
+## 5. Installa il plugin
+
+Il plugin è pubblico: `CesaTor/hermes-kb-rq`. Serve la parte agente (tool e hook) e, su Desktop, la
+pagina **Impostazioni → Plugin → Hermes KB**.
+
+1. Apri il link di installazione dentro l'applicazione:
+   - macOS: `open "hermes://plugin/install?repo=CesaTor/hermes-kb-rq&enable=1"`
+   - Windows (PowerShell): `Start-Process 'hermes://plugin/install?repo=CesaTor/hermes-kb-rq&enable=1'`
+2. **Il comando ritorna subito**: la finestra si apre dentro Hermes e aspetta il clic dell'utente.
+   Non aspettare output, non ripetere il comando, non controllare nel terminale. Dì la frase del
+   riquadro e fermati.
+3. Quando l'utente scrive **fatto**, non fidarti della parola: verifica con
+   `hermes plugins list --plain`.
+   - Se `hermes-kb` c'è: dì «Perfetto, il plugin è attivo» e passa a §6.
+   - Se non c'è: il dialogo è rimasto aperto o è stato chiuso. Installa da terminale, che non chiede
+     conferme — `hermes plugins install CesaTor/hermes-kb-rq --enable --yes-deps` — poi dì «Chiudi e riapri
+     Hermes e scrivimi **fatto**». Al riavvio verifica di nuovo.
+4. Il dialogo «Unverified» è normale: mostra la fonte, non è un errore. Se il verdetto è
+   **dangerous**, non installare: fermati e chiama l'IT.
+
+La verifica è doppia: `hermes-kb` attivo in `hermes plugins list --plain` e la pagina presente in
+Impostazioni → Plugin.
+
+## 6. Trova le cartelle (tu, senza chiedere percorsi)
+
+L'utente non sa dove sono e non deve saperlo. Le cartelle si riconoscono dal contenuto, mai dal nome:
+
+| Marcatore | Cos'è |
+|---|---|
+| una cartella con `_azienda_/reparto.yaml` | un reparto |
+| una cartella con `operatore.yaml` | la cartella personale dell'utente |
+| `_copy/` | modello per l'IT: ignoralo |
+
+Windows:
+
+```powershell
+Get-ChildItem $env:USERPROFILE -Directory -ErrorAction SilentlyContinue |
+  Where-Object Name -match 'Nextcloud|OneDrive|Drive|Google|Dropbox' |
+  ForEach-Object { Get-ChildItem $_.FullName -Directory -Recurse -Depth 2 -ErrorAction SilentlyContinue } |
+  Where-Object { (Test-Path "$($_.FullName)\_azienda_\reparto.yaml") -or (Test-Path "$($_.FullName)\operatore.yaml") } |
+  Select-Object FullName
 ```
 
-**Computer dell’IT** — i reparti e il contenitore `Operatori/`:
+macOS:
 
 ```sh
-hermes kb connect --root "<percorso>/Sviluppo" --operators "<percorso>/Operatori"
+find ~/Library/CloudStorage ~/Nextcloud ~/Documents -maxdepth 4 \
+  \( -name reparto.yaml -o -name operatore.yaml \) 2>/dev/null
 ```
 
-Se una cartella è condivisa a parte, aggiungi un’altra `--root`. Se il comando rifiuta il percorso,
-riporta il messaggio: di solito è una cartella non ancora scaricata o un `operatore.yaml` mancante.
+Poi:
 
-## 5. Verifica, scarica e installa i bot
+- un reparto trovato → è la sua `--root`;
+- `operatore.yaml` → è la sua `--personal`;
+- più candidati → una domanda secca con la tua proposta: «Uso la cartella Nextcloud del reparto
+  Sviluppo, va bene?» (**sì** / **no**);
+- nessun candidato → «Hai già sincronizzato la cartella aziendale sul computer?» Se dice **no**,
+  spiega in una riga che va accettata la condivisione dal client cloud, aspetta, e riprova. Mai
+  inventare percorsi.
+
+## 7. Collega la KB e installa i bot (tutto tuo)
 
 ```sh
+hermes kb connect --root "<reparto>" --personal "<cartella personale>"
 hermes kb check
+hermes kb status
 ```
 
-`check` installa i bot abilitati e allinea le versioni; mostralo all’utente con `hermes kb status`.
+- Una `--root` per ogni reparto ricevuto. `Operatori/` è dell'IT: non passarlo.
+- `check` installa i bot e allinea le versioni; `status` è la prova da mostrare all'utente. Dì quanti
+  bot e a che versione, in una riga.
+- Bot nuovi o aggiornati richiedono il riavvio dell'app: è la frase del riquadro.
 
-- Se compare un file «non disponibile» o «non ancora scaricato», l’utente deve rendere la cartella
-  **disponibile offline** nel client cloud (Nextcloud: «Rendi disponibile offline» o disattiva i file
-  virtuali; Drive: «Disponibile offline»). Aspetta e ripeti `hermes kb check`.
-- Un bot `in uso` aveva un turno aperto: l'allineamento è rinviato al controllo successivo, non è
-  un guasto e non va forzato.
-- Un bot `non applicato` riporta il motivo, e se il pacchetto è incoerente il messaggio nomina i
-  file: leggilo, non aggirarlo.
-- Un bot `non offerto; conservato` non è più nel catalogo: resta installato, decide l’utente.
-- Un bot `reinstallato` era stato cancellato da Hermes ed è ancora offerto: torna come nuovo, senza
-  le sue chat e la sua memoria.
+## 8. Quando `check` non passa
 
-Il plugin copia nel bot il modello, il provider e `agent.reasoning_effort: medium` dal profilo
-principale, solo se il bot non ne ha già. Se il controllo dice che il bot non ha un modello, il
-profilo principale non è configurato: fermati e chiedi all’utente di configurare il provider
-(con ReQurv Bridge è automatico). Non copiare chiavi fra profili di tua iniziativa.
+| Stato | Cosa fai |
+|---|---|
+| «File non disponibile», «non ancora scaricato» | la cartella non è sul disco: rendila disponibile offline (o con la frase pronta) e ripeti `check` |
+| `non applicato` | leggi il motivo. Se nomina un file, quel file manca o è incoerente: non aggirarlo |
+| `in uso` | c'era un turno aperto: riprova dopo, non è un guasto |
+| `non offerto; conservato` | non è più in catalogo ma resta installato: decidi con l'IT |
+| `sorgente non pronta` | il pacchetto pubblicato è incompleto: fermati, è dell'IT |
 
-Da qui in poi il controllo parte all’avvio di Desktop e con **Controlla ora** in Impostazioni →
-Hermes KB. Non c’è un controllo periodico e non viene mai rimosso un bot.
+Mai `--force`. Mai cancellare un profilo. Mai copiare chiavi fra profili.
 
-Dopo aver installato o aggiornato bot, **riavvia Hermes Desktop**: il gateway che serve le chat deve
-conoscere i profili nuovi. Se una chat risponde «profile_mismatch», è questo: riavvia l’app.
+## 9. Come si lavora, dopo
 
-## 6. Come si lavora
+- Il **SOUL** del bot è certificato e si sostituisce a ogni aggiornamento: non si modifica.
+- Le **skill** si possono modificare: la prima modifica passa dal tool `kb_prepare_skill`, poi si usa
+  `skill_manage` come sempre. La modifica vale per l'utente, non per i colleghi.
+- L'IT esamina la revisione e la archivia: da lì il bot torna alle istruzioni aziendali.
+- `gestite/` non si legge, non si sposta, non si riscrive. Non si propone all'utente una scelta fra
+  due versioni: non esiste.
+- La conoscenza del reparto (`_azienda_/conoscenza/`) è dell'IT: si legge, non si modifica.
+- Chat e memoria restano nel profilo Hermes: non si copiano nella KB.
+- Non si modificano, spostano o cancellano file della KB. Si scrive solo nello `storico/` personale,
+  e solo tramite il plugin.
+- Non si cambiano permessi o condivisioni: li decide il gestore documentale.
+- Non si chiedono e non si scrivono password o chiavi.
 
-- Il **SOUL** del bot è certificato e viene sostituito a ogni aggiornamento: non si modifica. Per
-  un’identità diversa l’utente duplica il bot e lavora sul clone.
-- Le **skill** si possono modificare. La prima modifica passa dal tool `kb_prepare_skill`, che crea
-  una copia locale; poi si usa `skill_manage` normalmente. Una modifica riuscita diventa una
-  revisione in `storico/<bot>/skills/` e vale subito per l’utente, non per i colleghi.
-- L’IT esamina l’ultima revisione e la archivia in `storico/<bot>/gestite/`; da quel momento il bot
-  torna alle istruzioni aziendali. Le revisioni precedenti restano nello storico.
-- Non leggere, spostare o riscrivere `gestite/` e non proporre all’utente una scelta fra due versioni:
-  non esiste. Non creare skill con categorie né eliminare skill dalla chat.
-- La conoscenza del reparto sta in `_azienda_/conoscenza/` ed è dell’IT: si legge, non si modifica.
-- Chat e memoria restano nel profilo Hermes: non copiarle nella KB.
-
-## 7. Solo IT: pubblicare e preparare un reparto
+## 10. Solo IT
 
 - Pubblicare una modifica approvata: **Impostazioni → Hermes KB → Leggi proposte IT**, confronto,
-  **Pubblica e archivia**. Alza la patch da sola. Da terminale, `hermes kb proposals` elenca le
+  **Pubblica e archivia**. Alza la patch da sola. Da terminale `hermes kb proposals` elenca le
   proposte presenti nelle condivisioni collegate.
-- Pubblicare a mano: modifica `SOUL.md` e `skills/` nella cartella del bot, aumenta `version` in
+- Pubblicare a mano: modifica `SOUL.md` e `skills/` nel bot, aumenta `version` in
   `distribution.yaml`, poi `hermes kb seal <bot>`. Con la stessa versione e contenuti diversi `seal`
   rifiuta: aumenta la versione.
-- Nuovo reparto: `cp -R _copy "<Reparto>"`, rinomina `bots/_copy` con l’id del bot, cambia
-  `reparto_id` e `name`, poi `hermes kb seal <bot>`. Nuovo operatore: copia `Operatori/_copy` in
-  `Operatori/<nome>`, cambia `operatore_id` e crea `storico/<bot>/` per ogni bot che userà.
-- Condividi la cartella personale **creata dall’IT**, non una cartella vuota creata dall’utente:
-  altrimenti `operatore.yaml` non arriva. `Operatori/` non si condivide mai con un operatore.
+- Nuovo reparto: `cp -R _copy "<Reparto>"`, rinomina `bots/_copy` con l'id del bot, cambia `reparto_id`
+  e `name`, poi `hermes kb seal <bot>`. Nuovo operatore: copia `Operatori/_copy` in
+  `Operatori/<nome>`, cambia `operatore_id`, crea `storico/<bot>/` per ogni bot che userà.
+- Condividi la cartella personale **creata dall'IT**, non una vuota creata dall'utente: altrimenti
+  `operatore.yaml` non arriva. `Operatori/` non si condivide mai con un operatore.
 
-## 8. Chiudi
+## 11. Chiudi
 
 Riassumi in tre righe: cartelle collegate, bot installati, cosa fare se un bot manca (verificare con
-l’IT l’accesso alla cartella del reparto). I bot compaiono nella sezione **Bots** e le loro
+l'IT l'accesso alla cartella del reparto). I bot compaiono nella sezione **Bots** e le loro
 istruzioni valgono dalla conversazione successiva.
