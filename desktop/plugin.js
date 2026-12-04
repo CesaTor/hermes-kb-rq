@@ -215,9 +215,26 @@ function installLook(ctx) {
     data: { hide: ['messaging', 'inbox', 'artifacts', 'cron'] },
   });
 
+  // Terza via, per le build che non hanno né la registry né i marcatori (il
+  // Desktop Windows 2026.7946.591.0 non li ha: verificato nel suo bundle).
+  // Il criterio non dipende dalla struttura: testo esatto della riga + riga
+  // nella fascia sinistra dello schermo, così una pagina che si chiama
+  // "Messaging" nel pannello principale non sparisce.
+  const HIDDEN_LABELS = new Set(['capabilities', 'messaging', 'artifacts', 'cron']);
+  const hideRows = () => {
+    for (const el of document.querySelectorAll('button, a')) {
+      const text = (el.textContent || '').trim().toLowerCase();
+      if (!HIDDEN_LABELS.has(text)) continue;
+      if (el.getBoundingClientRect().left > 300) continue;
+      const row = el.closest('li') || el.parentElement;
+      if (row && row.style.display !== 'none') row.style.display = 'none';
+    }
+  };
+
   const land = () => {
     try {
       landOnBots();
+      hideRows();
     } catch {
       // host o storage non disponibili: resta il comportamento dell'app.
     }
@@ -227,6 +244,13 @@ function installLook(ctx) {
   // L'avvio ripristina rotta e tab in più passate; rivelare un pannello già
   // davanti è innocuo, quindi si insiste con un tetto invece di indovinare.
   for (const after of [600, 1500, 3000]) ctx.setTimeout(land, after);
+
+  // Le righe possono montare dopo il primo render: si osservano per qualche
+  // secondo, poi si smette (nessun observer che vive oltre il plugin).
+  const observer = new MutationObserver(land);
+  observer.observe(document.body, { childList: true, subtree: true });
+  ctx.setTimeout(() => observer.disconnect(), 8000);
+  ctx.onDispose(() => observer.disconnect());
 }
 
 export default {
