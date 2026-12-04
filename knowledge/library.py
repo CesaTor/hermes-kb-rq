@@ -305,6 +305,7 @@ def provision(bot, source, contents):
         if contents != st["files"]:
             raise fs.KBError("Stessa versione con contenuti diversi: serve una nuova release.")
         if not pending.exists():
+            enroll(bot)  # cheap when the link is there; repairs it when it is not
             return "allineato"
     cache = dest / "cache" / ver
     if not cache.is_dir():
