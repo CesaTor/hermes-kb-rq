@@ -484,7 +484,7 @@ def state():
 
 
 def reconcile():
-    from . import revisions
+    from . import memory, revisions
     cfg = connection()
     if not cfg:
         raise fs.KBError("Collega prima le cartelle della KB.")
@@ -519,6 +519,7 @@ def reconcile():
                     if cfg.get("operator") and profile(bot).is_dir():
                         try:
                             revisions.flush(cfg, bot, st)
+                            memory.save(cfg, bot)
                             row.pop("storage_warning", None)
                         except FAILURES as exc:
                             row["storage_warning"] = str(exc)

@@ -223,6 +223,46 @@ Se un domani Hermes reintroducesse una preferenza per la superficie iniziale
 (`hermes.desktop.defaultSurface.v1`), la si userebbe: una preferenza del core vale più di
 un plugin che la imita all'avvio.
 
+## D12 — La memoria di un bot gestito ha una copia, non una vita propria
+
+**Problema.** La memoria vive nel profilo Hermes (`memories/MEMORY.md`, `USER.md`) e non
+esce da lì: è la scelta che tiene chat e dati personali fuori dalle cartelle condivise.
+Ma il profilo è anche l'unica copia: cancellato il bot — o cambiato computer — quella
+memoria sparisce, e con essa tutto ciò che l'operatore gli aveva insegnato. Le skill hanno
+lo storico, la memoria no.
+
+**Decisione.** Alla fine di ogni sessione, e a ogni `kb check`, i due file di memoria dei
+**soli bot che il plugin ha installato** (`plugin-data/<plugin>/bots/<bot>/profile.json`)
+sono copiati in `storico/<bot>/memoria/`, dentro la cartella personale dell'operatore, con
+un `memoria.json` che registra operatore, bot e digest dei file. Su un'utenza IT
+(`--operators`, nessuna cartella personale) non si copia nulla: non c'è un posto personale
+dove metterla. Non c'è ripristino automatico: reinstallare un bot resta «senza chat e
+memoria».
+
+**Perché una copia e non un ripristino.** La memoria contiene fatti dell'operatore, non
+procedure aziendali: rimetterla in un profilo nuovo deciderebbe al posto suo se quei fatti
+valgono ancora. La copia serve a non perderli, non a riapplicarli di nascosto.
+
+**Perché in `storico/` e non in `gestite/`.** `gestite/` è la chiusura di una revisione di
+skill, vista dall'IT: la memoria non è una revisione e non deve entrare nel giro delle
+proposte. `storico/<bot>/memoria/` è già la cartella privata dell'operatore.
+
+**Cosa non fa.** Non tocca la memoria di profili che non abbiamo installato; non cancella
+la copia quando il profilo si svuota (l'ultima memoria nota resta); non supera 64 KB per
+bot; se il contenuto non è cambiato non riscrive nulla, per non far muovere il cloud a ogni
+fine turno.
+
+**Alternative scartate.** Salvare la memoria nella conoscenza di reparto (dato personale in
+una cartella condivisa, e dentro il giro delle proposte). Ripristinare automaticamente a
+ogni installazione (sovrascriverebbe una memoria nuova con una vecchia). Salvarla solo in
+`plugin-data/`: sopravvive all'update ma non al cambio di macchina, che è il caso che conta.
+
+**Prove.** `test_saves_the_memory_of_a_bot_we_installed`,
+`test_identical_memory_is_not_written_again`, `test_an_empty_profile_does_not_erase_the_last_copy`,
+`test_a_profile_we_did_not_install_is_never_saved`, `test_the_it_view_keeps_no_memory`
+(`tests/test_memory.py`), e in `tests/native.py` la copia nello storico dopo un `kb check`
+su un bot aggiornato.
+
 ## Cosa non è stato cambiato, e perché
 
 - **Niente merge fra linee parallele.** Due dispositivi per lo stesso operatore restano

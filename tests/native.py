@@ -132,6 +132,10 @@ print('NATIVE HOOK PASS')
         result = json.loads(cli('kb', 'check'))['results']
         assert any(p['status'] == 'aggiornato' and p['version'] == '1.0.1' for p in result), result
         assert (bot / 'memories/MEMORY.md').read_text() == 'memoria preservata'
+        # La memoria del bot gestito resta anche nello storico dell'operatore.
+        snapshot = operator / 'Martina/storico/vendite/memoria'
+        assert (snapshot / 'MEMORY.md').read_text() == 'memoria preservata'
+        assert json.loads((snapshot / 'memoria.json').read_text())['operator'] == 'martina'
         assert not (home / 'plugin-data/hermes-kb/bots/vendite/active/vendite-preventivo').exists()
         assert 'Preventivo aggiornato' in process('-c', "from tools.skills_tool import skill_view; print(skill_view('vendite-preventivo'))", h=bot)
         cli('profile', 'delete', 'vendite', '--yes')

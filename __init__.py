@@ -7,6 +7,7 @@ from pathlib import Path
 
 from .knowledge import files as fs
 from .knowledge import library as lib
+from .knowledge import memory as mem
 from .knowledge import revisions as rev
 
 
@@ -48,10 +49,19 @@ def register(ctx):
             held[(session_id, turn_id)] = fd
 
     def end_turn(session_id="", turn_id="", **_):
+        bot, state, cfg = current()
+        # La memoria del bot si salva alla fine della sessione (più a ogni `kb check`):
+        # è il momento in cui la revisione in background ha già scritto. Il lock delle
+        # revisioni non c'entra, e un errore di archiviazione non deve mai far fallire
+        # la chiusura.
+        if bot and state and cfg.get("operator"):
+            try:
+                mem.save(cfg, bot)
+            except lib.FAILURES as exc:
+                logging.getLogger(__name__).warning("Memoria non salvata: %s", exc)
         pending = [key for key in held if key == (session_id, turn_id) or (not turn_id and key[0] == session_id)]
         if not pending:
             return
-        bot, state, cfg = current()
         for key in pending:
             with held.pop(key):
                 pass
