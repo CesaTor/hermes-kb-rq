@@ -193,45 +193,35 @@ sbagliata per questo codice:
 `tests/native.py` non gira in CI: richiede un checkout di Hermes. Resta il comando che si
 lancia a mano prima di una release.
 
-## D11 — Il look degli operatori lo installa il plugin, all'avvio
+## D11 — Il plugin non tocca l'aspetto della finestra
 
-**Problema.** La finestra Desktop, appena aperta, espone dodici voci di navigazione e
-atterra sulle sessioni. Per un operatore di reparto il lavoro sono i bot: le sessioni
-sono un dettaglio, Messaging/Inbox/Artifacts/Cron non esistono, e Capabilities è la
-porta ai Plugin — utile all'IT, rumore per tutti gli altri. In più l'app riapre l'ultima
-pagina visitata: se quella pagina è una riga che abbiamo nascosto, il primo avvio dopo
-la configurazione finisce in un vicolo cieco.
+**Problema.** Un tempo serviva rendere la finestra più adatta a un operatore di reparto:
+barra laterale più pulita, bot in primo piano. Il lavoro è stato fatto (CSS, contribution
+sulla navigazione, `host.revealPane` all'avvio) e ha funzionato… finché la UI di Hermes ha
+cambiato da sé: i bot sono diventati la superficie di default e il vantaggio non esiste più.
 
-**Decisione.** `desktop/plugin.js`, in `register()`: CSS (barra laterale senza
-stacco), contribution che toglie le quattro righe di servizio, Capabilities nascosta via
-CSS, e all'avvio il pannello dei bot messo davanti. Niente è scritto in Hermes: si toglie
-cancellando `installLook(ctx)`.
+**Decisione.** Il look è stato rimosso da `desktop/plugin.js`. Il plugin desktop del KB
+resta **solo** la pagina delle impostazioni (cartelle, controllo bot, proposte IT, review):
+non disegna nulla, non nasconde nulla, non cambia l'aspetto dell'app.
 
-**Vincolo del loader.** Il runtime dei plugin desktop accetta **solo** gli import
-`@hermes/plugin-sdk` e `react`; un `./look.js` fa fallire il plugin intero con
-`unsupported import` e nessuna delle quattro cose si applica (visto nel log del Desktop il
-4/12, `logs/desktop.log`). Per questo il look sta nello stesso file: non è una scelta di
-stile, è l'unica forma che il loader accetta.
+**Perché vale la pena tenerlo scritto.** Tre cose che il lavoro ha insegnato e che restano
+vere, perché non sono del look ma di Hermes:
 
-Due trappole, entrambe costate un riavvio a testa:
+1. **La metà desktop di un pacchetto è opt-in.** La cartella in `desktop-plugins/<nome>/`
+   che porta `.hermes-package.json` nasce `defaultEnabled: false`
+   (`contrib/runtime-loader.ts`): il consenso va dato dall'utente in Capabilities → Plugins.
+   Un plugin che si presenta così non si carica da sé e non lo dice: nessun errore nel log,
+   nessun effetto visibile. Una cartella *standalone* (solo `plugin.js`, senza marcatore)
+   invece si carica: è così che si spiegano i risultati diversi fra le due macchine.
+2. **Il loader dei plugin desktop accetta solo `@hermes/plugin-sdk` e `react`.** Un import
+   relativo (`./look.js`) fa fallire il plugin intero con `unsupported import`, e il
+   sintomo è il silenzio — nel log: `<hermes home>/logs/desktop.log`.
+3. **La modalità non è il tab.** `host.setWorkspaceScope` scrive la modalità del workspace;
+   il tab davanti è un pannello di un gruppo di tab, e si attiva con `host.revealPane`.
 
-1. **`$workspaceMode` non è il tab.** `host.setWorkspaceScope('bots', …)` scrive la
-   modalità del workspace (bot mode con un bot scelto), non quale tab è davanti: il tab
-   «Bots» è il pannello `hermes-bots:pane` in un gruppo di tab e si attiva con
-   `host.revealPane`. La prima chiamata riesce, è idempotente, e non cambia niente di
-   visibile — il che la rende difficile da sospettare.
-2. **La rotta salvata va cancellata, non solo evitata.** `localStorage` conserva
-   `hermes.desktop.lastRoute.profile.<profilo>`; la stessa lista `HIDDEN_ROUTES` che
-   governa la contribution pulisce quelle chiavi ed esce con `host.navigate('/')` se la
-   pagina corrente è una di esse. Se le due liste divergono, il vicolo cieco torna.
-
-Tre passate a 600/1500/3000 ms perché l'avvio ripristina rotta e tab in più momenti, e
-rivelare un pannello già davanti è innocuo.
-
-**Test.** Nessuno automatico: il progetto non ha test JS e questa è UI. Verificato a mano
-sulla finestra reale, con tre riavvii dell'app. La forma giusta sarebbe una preferenza
-(`hermes.desktop.defaultSurface.v1`) nel core di Hermes: il plugin la aggira, non la
-sostituisce.
+Se un domani Hermes reintroducesse una preferenza per la superficie iniziale
+(`hermes.desktop.defaultSurface.v1`), la si userebbe: una preferenza del core vale più di
+un plugin che la imita all'avvio.
 
 ## Cosa non è stato cambiato, e perché
 
