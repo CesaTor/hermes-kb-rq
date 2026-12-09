@@ -88,6 +88,13 @@ def main():
         cli('kb', 'connect', '--root', str(operator), '--personal', str(operator / 'Martina'))
         installed = json.loads(cli('kb', 'check'))['results']
         assert {r['bot'] for r in installed if r['status'] == 'installato'} == {'vendite', 'marketing'}, installed
+        # D13: profilo principale e profili dei bot si aggiornano da soli, senza chiedere
+        # niente all'operatore.
+        from ruamel.yaml import YAML
+        for config in (home / 'config.yaml', home / 'profiles/vendite/config.yaml'):
+            plugins = (YAML(typ='safe').load(config.read_text(encoding='utf-8')) or {}).get('plugins') or {}
+            assert plugins.get('auto_apply') is True, (config, plugins)
+            assert plugins.get('auto_update_check_hours') == 1, (config, plugins)
         bot = home / 'profiles/vendite'
         source = operator / 'Martina/storico/vendite/skills/vendite-preventivo'
         output = process('-c', f'''

@@ -263,6 +263,43 @@ ogni installazione (sovrascriverebbe una memoria nuova con una vecchia). Salvarl
 (`tests/test_memory.py`), e in `tests/native.py` la copia nello storico dopo un `kb check`
 su un bot aggiornato.
 
+## D13 — Il plugin si aggiorna da solo, l'operatore non apre un terminale
+
+**Problema.** Hermes controlla gli aggiornamenti dei plugin una volta ogni 24 ore e non li
+applica: l'operatore vede un avviso e, se non lo segue, resta alla versione del giorno in cui
+ha installato. Le release cambiano provisioning dei bot e hook, quindi una macchina indietro è
+un difetto che si scopre tardi.
+
+**Decisione.** `connect` (profilo che esegue il collegamento), `provision` (ogni profilo di bot)
+e `reconcile` (ogni controllo, per le installazioni precedenti) scrivono nella config del
+profilo `plugins.auto_update_check_hours: 1` e `plugins.auto_apply: true`. Il tick del gateway
+controlla quindi ogni ora e applica con la stessa pipeline di consenso/scan di
+`hermes plugins update`: se una release richiede un consenso o viene scansionata come rischiosa
+non viene applicata, e resta visibile nell'app.
+
+**Perché non basta documentare `hermes plugins update`.** La guida la segue una persona che non
+deve aprire un terminale: chiedere un comando periodico è chiedere che non venga fatto. Il
+plugin ha già il permesso di scrivere config (lo fa per `skills.external_dirs`), quindi questa è
+la stessa capacità spesa per il proprio ciclo di vita.
+
+**Cosa cambia davvero, e va detto.** `auto_apply` è **globale**, non per plugin: sulla macchina
+si aggiornano anche gli altri plugin installati (google, qqbot, weixin, …) che hanno un
+aggiornamento. È accettato perché sono pacchetti della stessa distribuzione e la pipeline di
+sicurezza è la stessa. Chi lo spegne da Impostazioni → Plugin se lo vede riaccendere al
+controllo successivo: è la politica della distribuzione, non una preferenza dell'utente; per
+uscirne si disinstalla il plugin o si cambia distribuzione.
+
+**Alternative scartate.** Aggiornamento manuale documentato nella guida (chi non apre il
+terminale resta indietro). Auto-aggiornamento scritto dentro il plugin, che sostituirebbe i
+propri file mentre è in esecuzione e non ricaricherebbe gli hook già in memoria. Lasciare le 24
+ore e accorciare solo l'intervallo: l'operatore vedrebbe un avviso che non sa come seguire.
+
+**Prove.** `test_connecting_turns_on_the_automatic_updates`, `test_other_plugin_keys_survive`,
+`test_a_profile_already_set_is_not_rewritten`,
+`test_a_plugins_key_of_another_shape_is_left_alone` (`tests/test_updates.py`), e in
+`tests/native.py` le due chiavi presenti nella config della home e in quella del bot dopo un
+`kb check` reale.
+
 ## Cosa non è stato cambiato, e perché
 
 - **Niente merge fra linee parallele.** Due dispositivi per lo stesso operatore restano

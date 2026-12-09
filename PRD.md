@@ -46,7 +46,7 @@ Solo l’IT vede l’albero completo e tutti gli storici. Ogni operatore riceve 
 
 - **IT:** prepara le condivisioni e pubblica i profili iniziali. I pacchetti validi in `<Condivisione>/_azienda_/bots/` fanno da catalogo, senza `bots.yaml`. Solo l’IT può scrivere nei pacchetti e nell’OKF; gli operatori autorizzati hanno sola lettura.
 - **IT:** configura lo storico per bot. Martina deposita copie in `skills/` e legge `gestite/` senza poterla alterare. Solo l’IT archivia le copie in `gestite/`. Verificare i permessi sul cloud effettivo.
-- **Operatore:** attiva il plugin in Hermes con il modello già configurato, collega le condivisioni e lo spazio personale, scarica i file in locale e avvia «Controlla ora». Chat e credenziali restano fuori dalle cartelle condivise; la memoria del bot gestito è copiata in `storico/<bot>/memoria/`, nella sua cartella personale.
+- **Operatore:** attiva il plugin in Hermes con il modello già configurato, collega le condivisioni e lo spazio personale, scarica i file in locale e avvia «Controlla ora». Chat e credenziali restano fuori dalle cartelle condivise; la memoria del bot gestito è copiata in `storico/<bot>/memoria/`, nella sua cartella personale. Non deve aggiornare nulla a mano: il profilo tiene il plugin aggiornato da solo.
 
 ## Flussi della prima versione
 

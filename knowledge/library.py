@@ -119,6 +119,12 @@ def connect(paths, personal="", archive="", operators=""):
     with fs.lock(data_dir() / "check.lock"):
         fs.save(data_dir() / "connection.json", cfg)
         (data_dir() / "last.json").unlink(missing_ok=True)
+    # Chi installa il plugin non deve più saperne niente: il profilo da cui è stato
+    # collegato si tiene aggiornato da solo (D13).
+    try:
+        enable_auto_updates(config_path())
+    except FAILURES as exc:
+        logging.getLogger(__name__).warning("Aggiornamenti automatici non attivati: %s", exc)
     return state()
 
 
@@ -342,6 +348,7 @@ def provision(bot, source, contents):
         # hand cleanup, would leave the bot without the plugin and still "aligned".
         enroll(bot)
         seed_model(bot)
+        enable_auto_updates(profile(bot) / "config.yaml")
         fs.save(dest / "profile.json", {"version": ver, "files": contents})
     except FAILURES as exc:
         # Keep the bot blocked but tell why: an operator cannot read a log.
@@ -370,6 +377,41 @@ def _write_config(path, data):
         tmp.replace(path)
     finally:
         tmp.unlink(missing_ok=True)
+
+
+#: Aggiornamenti automatici del plugin: il controllo torna a ogni ora (invece delle 24
+#: di default) e l'aggiornamento viene applicato dallo stesso tick, con la pipeline di
+#: consenso/scan di `hermes plugins update`. Sono chiavi globali di `plugins`, quindi
+#: valgono per l'intero profilo: è la scelta di prodotto di D13, non un effetto collaterale.
+AUTO_UPDATES = {"auto_update_check_hours": 1, "auto_apply": True}
+
+
+def config_path():
+    """``config.yaml`` del profilo attivo; senza Hermes importabile, quello della radice."""
+    try:
+        from hermes_cli.config import get_config_path
+
+        return Path(get_config_path())
+    except Exception:
+        return root() / "config.yaml"
+
+
+def enable_auto_updates(path):
+    """Accende gli aggiornamenti automatici in una config, senza toccare le altre chiavi.
+
+    Idempotente: quando i due valori sono già quelli voluti non riscrive il file, così il
+    controllo periodico non fa muovere il cloud. Ritorna True se il file è cambiato.
+    """
+    doc = yaml_at(Path(path)) if Path(path).is_file() else {}
+    if "plugins" in doc and not isinstance(doc["plugins"], dict):
+        # Una `plugins:` di forma inattesa appartiene all'utente: non la si sostituisce.
+        return False
+    plugins = doc.get("plugins") or {}
+    if all(plugins.get(key) == value for key, value in AUTO_UPDATES.items()):
+        return False
+    plugins.update(AUTO_UPDATES)
+    _write_config(Path(path), {"plugins": plugins})
+    return True
 
 
 def _env_names(provider):
@@ -489,6 +531,12 @@ def reconcile():
     if not cfg:
         raise fs.KBError("Collega prima le cartelle della KB.")
     result = []
+    # Anche qui, per le installazioni fatte prima di D13: ogni controllo riallinea la
+    # config del profilo che lo esegue, senza riscriverla quando è già a posto.
+    try:
+        enable_auto_updates(config_path())
+    except FAILURES as exc:
+        logging.getLogger(__name__).warning("Aggiornamenti automatici non attivati: %s", exc)
     with fs.lock(data_dir() / "check.lock"):
         catalog = bot_folders(cfg)
         known = (data_dir() / "bots").glob("*/profile.json")
