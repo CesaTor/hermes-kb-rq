@@ -312,6 +312,9 @@ def provision(bot, source, contents):
             raise fs.KBError("Stessa versione con contenuti diversi: serve una nuova release.")
         if not pending.exists():
             enroll(bot)  # cheap when the link is there; repairs it when it is not
+            # Un bot già allineato esce qui: senza questa riga l'auto-aggiornamento
+            # arriverebbe solo alla release successiva (D13).
+            enable_auto_updates(profile(bot) / "config.yaml")
             return "allineato"
     cache = dest / "cache" / ver
     if not cache.is_dir():

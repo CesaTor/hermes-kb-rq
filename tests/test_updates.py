@@ -9,6 +9,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fixtures
 
+from knowledge import files as fs
 from knowledge import library as lib
 
 
@@ -58,6 +59,19 @@ class Aggiornamenti(unittest.TestCase):
         before = self.config.stat().st_mtime_ns
         self.assertFalse(lib.enable_auto_updates(self.config))
         self.assertEqual(self.config.stat().st_mtime_ns, before)
+
+    def test_an_already_aligned_bot_gets_the_keys_too(self):
+        bot = 'vendite'
+        folder = lib.bot_folders({'roots': [str(self.it)]})[bot]
+        _, version, contents, issues = lib.current(folder)
+        self.assertFalse(issues)
+        fs.save(lib.store(bot) / 'profile.json', {'version': version, 'files': contents})
+        lib.profile(bot).mkdir(parents=True, exist_ok=True)
+        with patch.object(lib, 'run', fixtures.fake_cli), patch.object(lib, 'seed_model'):
+            self.assertEqual(lib.provision(bot, folder, contents), 'allineato')
+        plugins = lib.yaml_at(lib.profile(bot) / 'config.yaml')['plugins']
+        self.assertIs(plugins['auto_apply'], True)
+        self.assertEqual(plugins['auto_update_check_hours'], 1)
 
     def test_a_plugins_key_of_another_shape_is_left_alone(self):
         self.local.mkdir(parents=True, exist_ok=True)
