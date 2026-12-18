@@ -115,6 +115,7 @@ def connect(roots, assignment, personal):
         if not previous and any(lib.data_dir().glob("bots/*/profile.json")):
             raise fs.KBError("Questa prova richiede un ambiente nuovo.")
         fs.save(lib.data_dir() / "connection.json", cfg)
+    lib._enable_auto_updates_best_effort(lib.config_path())
     return lib.state()
 
 

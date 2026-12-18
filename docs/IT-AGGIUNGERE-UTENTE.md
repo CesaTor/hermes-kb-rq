@@ -13,7 +13,7 @@ I modelli stanno in `templates/` del repository: `_copy` è un reparto vuoto, `O
   hermes plugins install CesaTor/hermes-kb-rq --enable
   ```
 
-  Poi riavviare Hermes Desktop e verificare che **Impostazioni → Plugin → Hermes KB** esista.
+  Poi riavviare ReQurv One e verificare che **Impostazioni → Knowledge Base** esista.
 
 ## 1. Preparare la cartella personale
 
@@ -78,14 +78,14 @@ hermes kb check
 
 `hermes kb check` installa i bot abilitati e mostra `installato` per ognuno. Se l’utente ha una sola cartella che contiene tutte le condivisioni, basta quel `--root`.
 
-**Modello.** Ogni bot appena installato non ha un modello: aprirlo in Hermes una volta e configurarlo (o impostare il provider sul profilo del bot). Il plugin non copia chiavi API, chat o memoria.
+**Modello.** Ogni bot appena installato eredita dal profilo principale modello, provider e `agent.reasoning_effort: medium` (anche `requrv-small-3.8` se il provider lo elenca) e le variabili `.env` del provider, solo se mancano; non copia chat o memoria.
 
 ## 5. Verifiche da fare subito
 
 1. Nella sezione **Bots** compaiono solo i reparti dell’utente.
 2. In una chat del bot, chiedere di leggere un documento di `_azienda_/conoscenza/`: deve riuscirci. Chiedere di modificarlo: deve rifiutare.
 3. Chiedere una modifica a una skill: al primo tentativo il bot prepara la copia, poi modifica. Compare `storico/<bot>/skills/<skill>/<revisione>/` nella cartella personale.
-4. Nella vista IT: `hermes kb proposals` elenca la proposta; in Desktop, **Leggi proposte IT → confronta → Archivia senza pubblicare** chiude la prova.
+4. Nella vista IT: `hermes kb proposals` elenca la proposta; in **Impostazioni → Knowledge Base**, **Leggi proposte IT → confronta → Archivia senza pubblicare** chiude la prova.
 5. Riaprire una chat del bot dell’utente: deve usare di nuovo la skill ufficiale.
 
 ## 6. Pubblicare una nuova versione

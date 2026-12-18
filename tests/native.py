@@ -25,6 +25,7 @@ def main():
         (home / 'plugins/hermes-kb').symlink_to(PROJECT, target_is_directory=True)
         (home / 'config.yaml').write_text('plugins:\n  enabled: [hermes-kb]\n')
         env = {**os.environ, 'HOME': str(home.parent), 'USERPROFILE': str(home.parent), 'HERMES_HOME': str(home),
+               'HERMES_DISTRIBUTION': 'reagent',
                'HERMES_DISABLE_LAZY_INSTALLS': '1',
                'PYTHONPATH': os.pathsep.join(dict.fromkeys([str(HERMES), *[p for p in sys.path if p]])),
                'PYTHONWARNINGS': 'ignore'}
@@ -88,7 +89,8 @@ print('NATIVE HOOK PASS')
 
         from knowledge import library as lib
         from knowledge import revisions as rev
-        with patch.object(lib, 'root', return_value=root / 'admin'):
+        with patch.object(lib, 'root', return_value=root / 'admin'), \
+                patch.object(lib, 'config_path', return_value=root / 'admin-config.yaml'):
             fixtures.exchange(it, operator)
             lib.connect([str(it)], operators=str(it / 'Operatori'))
             [row] = rev.proposals()['proposals']

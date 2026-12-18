@@ -42,6 +42,8 @@ Il plugin non richiede dipendenze Python oltre a quelle di Hermes. Dal repositor
 hermes plugins install CesaTor/hermes-kb-rq --enable
 ```
 
+Il plugin resta inerte finché il processo non è nella distribuzione ReQurv One (`HERMES_DISTRIBUTION=reagent` oppure marker `distribution` nella home).
+
 Per lo sviluppo, al posto del clone:
 
 ```sh
@@ -57,7 +59,7 @@ Nella distribuzione ReQurv One la pagina è in Impostazioni → Knowledge Base (
 `templates/_copy/` è il modello di reparto, `templates/Operatori/_copy/` quello della cartella di un operatore, `templates/esempio-sviluppo/` il reparto iniziale già pronto, `templates/SETUP/AGENTS.md` le istruzioni che Hermes legge per installarsi e collegare la KB.
 
 ```sh
-python3 demo.py templates                # copia _copy e Operatori/_copy nella KB
+python3 demo.py templates --kb "…/KB"      # copia _copy e Operatori/_copy nella KB
 cp -R templates/esempio-sviluppo "…/KB/Sviluppo"
 python3 demo.py scaffold <nome> --kb "…/KB"   # operatore.yaml + storico per ogni bot
 hermes kb seal sviluppo
@@ -114,8 +116,10 @@ Nell’app ReQurv One (Impostazioni → Knowledge Base) si scelgono la cartella 
 ```sh
 python3 -m unittest discover -s tests -v        # logica, CLI e contratto del backend Desktop
 python3 tests/native.py                         # plugin, CLI e hook su Hermes reale
-python3 demo.py verify --kb "…/KB"              # struttura della KB come la vede questo utente
+python3 demo.py verify --kb "…/KB"              # struttura della KB classica come la vede questo utente
 ```
+
+`demo.py verify` controlla il formato classico (`<reparto>/_azienda_/reparto.yaml`); il formato a biblioteche (`--kb`) è coperto dai test `test_hybrid.py` e dai test del fork ReQurv One.
 
 I test hanno bisogno di `ruamel.yaml` (dipendenza di Hermes); con un `python3` di sistema può mancare: usare l’interprete di Hermes oppure `uv run --no-project --with ruamel.yaml python -m unittest discover -s tests -v`.
 

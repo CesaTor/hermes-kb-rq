@@ -372,15 +372,18 @@ def _remove_local_profile(target):
     Removing a served profile's directory under the gateway replaces its ``state.db`` from under
     the writer and turns every later session write into ``storage_unavailable``. ``profile delete``
     stops the profile's backend and notifies the multiplexer before it removes the tree.
+
+    Returns False when the profile still exists on disk; the caller must then keep its
+    ``profile.json`` marker so the next check reports the conflict instead of silently
+    forgetting that this host once managed it.
     """
     if not target.is_dir() or fs.linked(target.parent) or fs.linked(target):
-        return
+        return True
     try:
         run("profile", "delete", target.name, "--yes")
     except FAILURES:
-        # Leave a profile this host refuses to delete; the next check reports it instead of
-        # pulling the directory out from under a running store.
-        return
+        return False
+    return True
 
 
 def _is_it_view_path(path):
@@ -424,9 +427,13 @@ def _reset_local_operator_state_locked(*, keep_connection=False):
         for folder in sorted(bots.iterdir()):
             if not folder.is_dir() or fs.linked(folder):
                 continue
-            if (folder / "profile.json").is_file():
-                _remove_local_profile(root() / "profiles" / fs.slug(folder.name))
-        shutil.rmtree(bots)
+            if (folder / "profile.json").is_file() and not _remove_local_profile(root() / "profiles" / fs.slug(folder.name)):
+                # Keep both the marker and the local store: deleting the marker would make
+                # the surviving profile look unmanaged and block re-enrolling the same bot.
+                continue
+            shutil.rmtree(folder)
+        with contextlib.suppress(OSError):
+            bots.rmdir()
     for name in ("connection.json", "last.json", "assegnazione.json"):
         if keep_connection and name == "connection.json":
             continue

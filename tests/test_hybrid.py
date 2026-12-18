@@ -2,6 +2,7 @@
 
 import unittest
 from importlib import import_module
+from unittest.mock import patch
 
 
 class Composizione(unittest.TestCase):
@@ -32,6 +33,7 @@ class Distribuzione(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.base = Path(tmp.name).resolve()
         self.lib, self.data = lib, data
+        self.enterContext(patch.object(lib, "config_path", return_value=self.base / "pc-config.yaml"))
         data.seed(self.base)
 
     def test_solo_competenze_assegnate_e_nessun_altro_bot(self):

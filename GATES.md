@@ -7,12 +7,12 @@ Scope: plugin nativo, ciclo revisioni e release, demo Nextcloud con viste distin
 - [x] G1: test riproducibili di catalogo, installazione, proposte e riallineamento
   CHECK: python3 -m unittest discover -s tests -v
   EXPECT: /^OK$/m
-  EVIDENCE: 7 tests passed, 2026-12-03, macOS 15, Python 3.13; include durata/revisioni fuori ordine, release incompleta e contratto backend Desktop
+  EVIDENCE: 55 test passed, 2026-12-18; include durata/revisioni fuori ordine, release incompleta, vista IT e contratto backend Desktop
 
 - [x] G2: Hermes ufficiale carica il plugin e completa un ciclo nativo in un home temporaneo
   CHECK: python3 tests/native.py
   EXPECT: HERMES NATIVE PASS
-  EVIDENCE: validate/doctor senza errori, 2 bot installati, hook reali, pubblicazione 1.0.1, memoria conservata, rendering Desktop con React
+  EVIDENCE: validate/doctor senza errori, 2 bot installati, hook reali, pubblicazione 1.0.1, memoria conservata; backend dashboard API (la pagina Desktop vive nel fork ReQurv One)
 
 - [x] G3: le cartelle contengono esclusivamente i bot e gli spazi previsti
   CHECK: python3 tests/fixtures.py && python3 demo.py verify --kb "<KB>"

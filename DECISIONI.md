@@ -200,9 +200,10 @@ barra laterale più pulita, bot in primo piano. Il lavoro è stato fatto (CSS, c
 sulla navigazione, `host.revealPane` all'avvio) e ha funzionato… finché la UI di Hermes ha
 cambiato da sé: i bot sono diventati la superficie di default e il vantaggio non esiste più.
 
-**Decisione.** Il look è stato rimosso da `desktop/plugin.js`. Il plugin desktop del KB
-resta **solo** la pagina delle impostazioni (cartelle, controllo bot, proposte IT, review):
-non disegna nulla, non nasconde nulla, non cambia l'aspetto dell'app.
+**Decisione.** Il look è stato rimosso e il vecchio `desktop/plugin.js` è stato eliminato da
+questo repo: il plugin qui è **solo backend** (hook, CLI, API dashboard) e la pagina delle
+impostazioni vive nel fork ReQurv One. Non disegna nulla, non nasconde nulla, non cambia
+l'aspetto dell'app.
 
 **Perché vale la pena tenerlo scritto.** Tre cose che il lavoro ha insegnato e che restano
 vere, perché non sono del look ma di Hermes:

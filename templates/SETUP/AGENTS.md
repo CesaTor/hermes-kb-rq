@@ -97,7 +97,7 @@ Mai `--force`, mai cancellare profili, mai copiare chiavi fra profili.
 
 ## 8. Solo IT
 
-- Pubblica: **Impostazioni → Hermes KB → Leggi proposte IT → Pubblica e archivia** (alza la patch da
+- Pubblica: **Impostazioni → Knowledge Base → Pubblica e archivia** (alza la patch da
   sola). Da terminale `hermes kb proposals`.
 - A mano: cambia `SOUL.md` o `skills/`, alza `version`, `hermes kb seal <bot>`.
 - Nuovo reparto: `cp -R _copy "<Reparto>"`, rinomina `bots/_copy`, cambia `reparto_id` e `name`,
