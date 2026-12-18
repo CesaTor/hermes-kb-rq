@@ -1,4 +1,5 @@
 import importlib.util
+import os
 import re
 import shutil
 import sys
@@ -35,6 +36,11 @@ class Workflow(unittest.TestCase):
         self.mock = patch.object(lib, 'root', return_value=self.local)
         self.mock.start()
         self.addCleanup(self.mock.stop)
+        self.config_patch = patch.object(
+            lib, 'config_path', return_value=self.local / 'config.yaml'
+        )
+        self.config_patch.start()
+        self.addCleanup(self.config_patch.stop)
         lib.connect([str(self.operator)], personal=str(self.personal))
         self.cfg = lib.connection()
         self.folder = lib.bot_folders(self.cfg)[self.bot]
@@ -166,8 +172,8 @@ class Workflow(unittest.TestCase):
         (published / 'skills' / self.skill / 'SKILL.md').write_text(
             f'---\nname: {self.skill}\ndescription: Di prova\n---\n\n# Preventivo\n\n{text}\n')
         with self.as_it():
+            lib.seal(self.bot, [str(self.it)])
             lib.connect([str(self.it)], operators=str(self.it / 'Operatori'))
-            lib.seal(self.bot)
             _, version, contents, issues = lib.current(published)
         self.assertFalse(issues, issues)
         fixtures.sync_tree(published, self.folder)
@@ -237,6 +243,7 @@ class Workflow(unittest.TestCase):
 
     def test_dashboard_contract(self):
         import fastapi
+        from fastapi import Request
         from fastapi.testclient import TestClient
         # Load the file like Hermes's dashboard loader, without importing it as a plugin package.
         spec = importlib.util.spec_from_file_location('test_kb_dashboard', Path(demo.__file__).parent / 'dashboard/plugin_api.py')
@@ -244,11 +251,24 @@ class Workflow(unittest.TestCase):
         sys.modules[spec.name] = module
         spec.loader.exec_module(module)
         app = fastapi.FastAPI()
+
+        @app.middleware("http")
+        async def principal(request: Request, call_next):
+            if identity := request.headers.get("test-authenticated-home"):
+                request.state.native_http_principal = {"profile_id": identity}
+            return await call_next(request)
+
         app.include_router(module.router)
-        with patch.object(module.library, 'root', return_value=self.local), TestClient(app) as client:
+        with patch.dict(os.environ, {"HERMES_DISTRIBUTION": "reagent"}), \
+                patch.object(module.library, 'root', return_value=self.local.resolve()), \
+                TestClient(app, headers={"test-authenticated-home": str(self.local.resolve())}) as client:
             self.assertEqual(client.get('/state').json()['connection']['operator'], 'martina')
             self.assertEqual(client.get('/proposals').status_code, 400)
             self.assertEqual(client.post('/close', json={}).status_code, 422)
+            self.assertEqual(
+                client.get('/state', headers={"test-authenticated-home": ""}).status_code,
+                403,
+            )
 
 
 class PluginSource(unittest.TestCase):
@@ -288,13 +308,11 @@ class Sealing(unittest.TestCase):
             (release / 'distribution.yaml').write_text('name: vendite\nversion: "1.0.0"\n')
             (release / 'SOUL.md').write_text('# Vendite\n')
             (release / 'skills/demo/SKILL.md').write_text('---\nname: demo\ndescription: Demo\n---\n# Demo\n')
-            fs.save(release / 'release.json', {'files': fs.inventory(release)})
             with patch.object(lib, 'root', return_value=Path(name) / 'home'):
                 (root / 'Operatori').mkdir()
-                lib.connect([str(root / 'Vendite')], operators=str(root / 'Operatori'))
-                self.assertEqual(lib.seal('vendite')['files'], 3)
+                self.assertEqual(lib.seal('vendite', [str(root / 'Vendite')])['files'], 3)
                 with self.assertRaises(fs.KBError):
-                    lib.seal('vendite')
+                    lib.seal('vendite', [str(root / 'Vendite')])
                 (release / 'SOUL.md').write_text('# Vendite v1.0.0\n')
                 chosen, _, _, issues = lib.current(folder / 'bots' / 'vendite')
                 self.assertIsNone(chosen)

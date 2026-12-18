@@ -1,8 +1,8 @@
 name: hermes-kb
-version: 1.0.9
+version: 1.2.0
 description: Distribuzione di bot aziendali e revisione IT delle skill.
-kind: standalone
+kind: backend
 manifest_version: 2
 requires_hermes: ">=0.23.4"
-provides_tools: [kb_prepare_skill]
-provides_hooks: [pre_tool_call, post_tool_call, on_skill_lifecycle, pre_llm_call, on_session_end]
+provides_tools: [kb_prepare_skill, kb_leggi]
+provides_hooks: [pre_tool_call, post_tool_call, on_skill_lifecycle, pre_llm_call, on_session_end, on_session_start]

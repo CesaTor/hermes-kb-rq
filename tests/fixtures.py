@@ -53,7 +53,7 @@ def seed(it, operator):
         text = "Prepara un preventivo interno in tre punti." if bot == "vendite" else "Prepara un brief interno con pubblico, obiettivo e messaggio."
         header = f"---\nname: {skill}\ndescription: {text}\n---\n\n# Procedura demo\n\n{text}\n"
         (dest / "SKILL.md").write_text(header + "Non inviare o pubblicare nulla.\n", encoding="utf-8")
-        fs.save(folder / "release.json", {"files": fs.inventory(folder)})
+        fs.save(folder / "release.json", {"version": "1.0.0", "files": fs.inventory(folder)})
         knowledge = base / "conoscenza"
         knowledge.mkdir()
         (knowledge / "processo-demo.md").write_text(f"---\ntype: processo\ntitle: Processo demo {title}\n---\n\n# Processo demo\n\n{text}\n", encoding="utf-8")

@@ -1,6 +1,8 @@
 # Hermes KB
 
-Distribuisce i bot aziendali per reparto in Hermes ufficiale e raccoglie, per la revisione IT, le modifiche fatte alle skill.
+Backend del plugin **Hermes KB** della distribuzione ReQurv One: distribuisce i bot aziendali per reparto, raccoglie le modifiche fatte alle skill per la revisione IT e supporta la KB a biblioteche separate (`--kb`).
+
+Il plugin si attiva solo nella distribuzione ReQurv One (`HERMES_DISTRIBUTION=reagent` oppure marker `distribution` nella home); l’interfaccia Desktop vive nel fork ReQurv One, mentre qui restano backend, API dashboard, CLI e strumenti IT.
 
 Requisiti e decisioni: [PRD](PRD.md), [specifica tecnica](SPECIFICA.md), [architettura delle cartelle](SPEC-ARCHITETTURA-CARTELLE.md) e [decisioni di implementazione](DECISIONI.md). Per aggiungere un utente: [procedura IT](docs/IT-AGGIUNGERE-UTENTE.md). La delega ai capi reparto è rinviata: [add-on v2](LATER-ADDON-v2-CAPIREPARTO.md).
 
@@ -26,6 +28,12 @@ scoperta come reparto, bot o operatore.
 - Una modifica riuscita diventa una revisione immutabile nello storico dell’operatore. L’IT vede solo l’ultima per skill e la archivia in `gestite/`; il bot torna alle istruzioni ufficiali. Le revisioni precedenti restano nello storico.
 - Se la chiusura richiede una nuova versione, l’IT pubblica e il bot si riallinea solo **dopo** aver ricevuto quella versione.
 
+### KB a biblioteche e profili (`--kb`)
+
+Il plugin riconosce anche il formato a cartelle indipendenti: biblioteca comune (`sistema`) e biblioteche di reparto (`01-Biblioteca/…`), consegna individuale dell’operatore (`operatore.yaml` con i `bots` assegnati), deposito personale e archivio IT separato (`20-Profili`, `30-Depositi`). La composizione delle skill è in `knowledge/hybrid.py` (regole `comuni`, `ruoli`, `bots` e richieste per bot); il client monta solo le skill assegnate e `kb_leggi` legge le schede di conoscenza del solo perimetro del bot. La vista IT temporanea è materializzata sotto la directory temporanea dell’utente con sentinella `.requrv-it-view` e applicata in modo atomico; il cambio utente azzera solo lo stato locale gestito.
+
+Il collegamento è `hermes kb hybrid --root … --assignment … --personal …` (oppure `hermes kb connect --kb …` per il formato con `01-Biblioteca/20-Profili/30-Depositi`). I comandi `verify` e `connect` accettano `--kb` per rilevare reparti e utenza dalla cartella selezionata.
+
 ## Installare
 
 Il plugin non richiede dipendenze Python oltre a quelle di Hermes. Dal repository pubblico:
@@ -42,7 +50,7 @@ hermes plugins enable hermes-kb
 hermes plugins validate .
 ```
 
-In Hermes Desktop: Impostazioni → Plugin → Hermes KB.
+Nella distribuzione ReQurv One la pagina è in Impostazioni → Knowledge Base (nel fork); il backend serve `/validate`, `/connect`, `/apply`, `/state`, `/check`, `/proposals`, `/review`, `/close` solo al profilo proprietario su questo computer.
 
 ## Partire da un nuovo reparto
 
@@ -99,21 +107,19 @@ Ogni voce di `hermes kb status` ha uno di questi stati; `variants` elenca le ski
 
 ## Revisione IT
 
-In Impostazioni → Hermes KB premere **Leggi proposte IT**, scegliere la proposta, confrontare i file e confermare. `Pubblica e archivia` crea la versione successiva (patch) e pubblica; `Archivia senza pubblicare` chiude la proposta lasciando intatta la versione ufficiale. Quando la condivisione si è sincronizzata, il bot dell’operatore si riallinea al controllo successivo.
+Nell’app ReQurv One (Impostazioni → Knowledge Base) si scelgono la cartella KB, l’eventuale utente nella vista IT e le proposte; `Pubblica e archivia` crea la versione successiva (patch) e pubblica; `Archivia senza pubblicare` chiude la proposta lasciando intatta la versione ufficiale. Quando la condivisione si è sincronizzata, il bot dell’operatore si riallinea al controllo successivo.
 
 ## Verifica
 
 ```sh
-python3 -m unittest discover -s tests -v        # logica e contratto del backend Desktop
-python3 tests/native.py                         # plugin, CLI, hook e rendering su Hermes reale
+python3 -m unittest discover -s tests -v        # logica, CLI e contratto del backend Desktop
+python3 tests/native.py                         # plugin, CLI e hook su Hermes reale
 python3 demo.py verify --kb "…/KB"              # struttura della KB come la vede questo utente
 ```
 
-Il render della pagina Desktop è senza SDK vero (Button e Input sono sostituiti da `<button>`/`<input>`): per vedere il markup che il test controlla, `KB_RENDER_HTML=/tmp/pagina.html python3 tests/native.py` oppure `KB_RENDER_HTML=./pagina.html python3 tests/native.py`, poi aprire il file. La pagina reale sta in Hermes Desktop → Impostazioni → Plugin → Hermes KB.
+I test hanno bisogno di `ruamel.yaml` (dipendenza di Hermes); con un `python3` di sistema può mancare: usare l’interprete di Hermes oppure `uv run --no-project --with ruamel.yaml python -m unittest discover -s tests -v`.
 
-I test hanno bisogno di `ruamel.yaml`, che è una dipendenza di Hermes: con un `python3` di sistema falliscono all’import. Usare l’interprete di Hermes oppure `uv run --no-project --with ruamel.yaml python -m unittest discover -s tests -v`.
-
-`tests/native.py` richiede il checkout di Hermes (`$HERMES_CHECKOUT`, default `~/.hermes/hermes-agent`) e usa solo home temporanee.
+`tests/native.py` richiede il checkout di Hermes (`$HERMES_CHECKOUT`, default `~/.hermes/hermes-agent`) con le dipendenze CLI e usa solo home temporanee.
 
 ## Limiti noti
 

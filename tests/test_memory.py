@@ -29,6 +29,11 @@ class Memoria(unittest.TestCase):
         self.mock = patch.object(lib, 'root', return_value=self.local)
         self.mock.start()
         self.addCleanup(self.mock.stop)
+        self.config_patch = patch.object(
+            lib, 'config_path', return_value=self.local / 'config.yaml'
+        )
+        self.config_patch.start()
+        self.addCleanup(self.config_patch.stop)
         lib.connect([str(self.operator)], personal=str(self.personal))
         self.bot = 'vendite'
         fs.save(lib.store(self.bot) / 'profile.json', {'version': '1.0.0', 'files': {}})

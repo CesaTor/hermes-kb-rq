@@ -13,45 +13,6 @@ sys.path.insert(0, str(PROJECT))
 import fixtures
 
 
-def render(folder):
-    """Render the Desktop settings page with the checkout's React; visual QA stays manual."""
-    node_modules = HERMES / 'apps/desktop/node_modules'
-    module_dir = folder / 'node_modules'
-    (module_dir / '@hermes/plugin-sdk').mkdir(parents=True)
-    os.symlink(node_modules / 'react', module_dir / 'react')
-    os.symlink(node_modules / 'react-dom', module_dir / 'react-dom')
-    stub = ("import { createElement as e } from 'react'\n"
-            "export const Button = ({ children, variant, loading, ...p }) => e('button', p, children)\n"
-            "export const Input = ({ value, onChange, ...p }) => e('input', { ...p, value, onChange })\n")
-    (module_dir / '@hermes/plugin-sdk/index.js').write_text(stub)
-    (folder / 'sdk.mjs').write_text(stub)
-    (folder / 'plugin.mjs').write_text((PROJECT / 'desktop/plugin.js').read_text().replace(
-        "from '@hermes/plugin-sdk'", "from './sdk.mjs'"))
-    (folder / 'render.mjs').write_text('''
-import React from 'react'
-import { renderToString } from 'react-dom/server'
-import { writeFileSync } from 'node:fs'
-import plugin from './plugin.mjs'
-let page = null
-const ctx = { registerSettingsPage: p => { page = p }, register: () => {}, files: { requestFolder: async () => ({ ok: false }) },
-  storage: { get: () => false }, rest: async () => ({ connection: { roots: [] }, results: [] }) }
-plugin.register(ctx)
-if (plugin.id !== 'hermes-kb' || !page) throw new Error('registration')
-const html = renderToString(React.createElement(page.render().type, { ctx, startup: Promise.resolve() }))
-for (const text of ['Cartelle aziendali', 'Cartella personale', 'Controlla ora', 'Salva collegamento']) {
-  if (!html.includes(text)) throw new Error('missing ' + text)
-}
-if (process.env.KB_RENDER_HTML) {
-  writeFileSync(process.env.KB_RENDER_HTML, '<!doctype html><meta charset="utf-8"><title>Hermes KB</title><body>' + html)
-  console.log('HTML: ' + process.env.KB_RENDER_HTML)
-}
-console.log('DESKTOP RENDER PASS')
-''')
-    result = subprocess.run(['node', str(folder / 'render.mjs')], text=True, capture_output=True, timeout=60)
-    assert result.returncode == 0 and 'DESKTOP RENDER PASS' in result.stdout, result.stdout + result.stderr
-    print('DESKTOP RENDER PASS')
-
-
 def main():
     with tempfile.TemporaryDirectory(prefix='hermes-kb-native-') as name:
         root = Path(name).resolve()
@@ -64,7 +25,9 @@ def main():
         (home / 'plugins/hermes-kb').symlink_to(PROJECT, target_is_directory=True)
         (home / 'config.yaml').write_text('plugins:\n  enabled: [hermes-kb]\n')
         env = {**os.environ, 'HOME': str(home.parent), 'USERPROFILE': str(home.parent), 'HERMES_HOME': str(home),
-               'HERMES_DISABLE_LAZY_INSTALLS': '1', 'PYTHONPATH': str(HERMES), 'PYTHONWARNINGS': 'ignore'}
+               'HERMES_DISABLE_LAZY_INSTALLS': '1',
+               'PYTHONPATH': os.pathsep.join(dict.fromkeys([str(HERMES), *[p for p in sys.path if p]])),
+               'PYTHONWARNINGS': 'ignore'}
         def process(*args, h=home):
             env2 = {**env, 'HERMES_HOME': str(h)}
             for k in ('HERMES_PROFILE', 'HERMES_CONFIG_PATH'):
@@ -151,7 +114,6 @@ print('NATIVE HOOK PASS')
         assert any(p['status'] == 'reinstallato' for p in again), again
         assert (bot / 'SOUL.md').is_file()
         assert 'Preventivo aggiornato' in process('-c', "from tools.skills_tool import skill_view; print(skill_view('vendite-preventivo'))", h=bot)
-        render(root / 'render')
         print('HERMES NATIVE PASS')
 
 
