@@ -277,7 +277,8 @@ class PluginSource(unittest.TestCase):
         with tempfile.TemporaryDirectory() as name, patch.object(lib, 'root', return_value=Path(name)):
             source = lib.plugin_source()
             self.assertTrue(source.is_dir(), source)
-            self.assertEqual(source.name, 'hermes-kb')
+            self.assertEqual(source, Path(__file__).resolve().parents[1])
+            self.assertTrue((source / 'plugin.yaml').is_file())
 
 
 class Documentation(unittest.TestCase):
